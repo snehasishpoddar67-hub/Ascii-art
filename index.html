@@ -2,7 +2,7 @@
 <style>html,body{margin:0;height:100%;background:#03050a;overflow:hidden;touch-action:none;overscroll-behavior:none;font-family:ui-monospace,Menlo,monospace}
 canvas{background:radial-gradient(ellipse at 50% 42%,#0b1426 0,#050912 55%,#020307 100%);display:block;position:fixed;inset:0;width:100%;height:100%}
 #hint{position:fixed;top:calc(8px + env(safe-area-inset-top,0px));left:0;right:0;text-align:center;font-size:11px;letter-spacing:.14em;color:rgba(200,220,255,.45);pointer-events:none}
-#bar{position:fixed;left:0;right:0;bottom:0;display:flex;gap:12px;padding:12px 16px calc(12px + env(safe-area-inset-bottom,0px));z-index:2}
+#bar{position:fixed;left:0;right:0;margin:0 auto;max-width:560px;bottom:0;display:flex;gap:12px;padding:12px 16px calc(12px + env(safe-area-inset-bottom,0px));z-index:2}
 button{flex:1;padding:15px 0;font:700 13px/1 ui-monospace,Menlo,monospace;letter-spacing:.1em;color:#dfeaff;background:linear-gradient(180deg,rgba(150,190,255,.18),rgba(150,190,255,.05));border:1px solid rgba(160,200,255,.4);border-radius:16px;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);box-shadow:0 0 18px rgba(110,160,255,.18);-webkit-tap-highlight-color:transparent}
 #snd{position:fixed;top:calc(4px + env(safe-area-inset-top,0px));right:10px;flex:none;width:42px;padding:10px 0;font-size:16px;z-index:3}
 #go{position:fixed;inset:0;z-index:5;display:flex;align-items:center;justify-content:center;text-align:center;background:radial-gradient(ellipse at 50% 42%,#0b1426 0,#050912 55%,#020307 100%);color:#cfe0ff;font:700 18px ui-monospace,Menlo,monospace;letter-spacing:.3em;animation:pl 2.4s ease-in-out infinite;cursor:pointer}
@@ -14,16 +14,16 @@ button:active{background:rgba(160,200,255,.35)}</style></head><body>
 <script>
 const PT=window.PORTRAIT,ROWS=PT.rows,CI=PT.colors,PAL=PT.palette,RAMP=PT.ramp,C=ROWS[0].length,RW=ROWS.length,CA=PT.cellAspect,BAR=80,BUILD=3.6;
 const cv=document.getElementById('c'),x=cv.getContext('2d'),hint=document.getElementById('hint');
-let W,H,D,cw,chh,oy,floor,P=[],G={},mode='home',t0=0,rip=[],touch=null,gx=0,gy=1,tgx=0,tgy=1,tilt=false;
-function setup(){D=Math.min(devicePixelRatio||1,1.5);W=innerWidth;H=innerHeight;cv.width=W*D;cv.height=H*D;
- STAT=null;cw=W/C;chh=cw*CA;oy=Math.max(40,(H-BAR-chh*RW)/2);floor=H-BAR-2;G={};}
+let W,H,D,cw,chh,ox,oy,floor,P=[],G={},mode='home',t0=0,rip=[],touch=null,gx=0,gy=1,tgx=0,tgy=1,tilt=false;
+function setup(){W=innerWidth;H=innerHeight;D=Math.min(devicePixelRatio||1,W>900?2:1.5);cv.width=W*D;cv.height=H*D;
+ STAT=null;const top=Math.max(34,H*.05),av=H-BAR-top-6;cw=Math.min(W/C,av/(RW*CA));chh=cw*CA;ox=(W-cw*C)/2;oy=top+(av-chh*RW)/2;floor=H-BAR-2;G={};}
 let MONO=false;
 const FS=2.4,KEEP=48;let FIDX=[];
 function glyph(ch,ci,mono,sc){sc=sc||1;const k=ch+ci+(mono?'m':'')+sc;if(G[k])return G[k];const w=Math.ceil(cw*D*sc)+3,h=Math.ceil(chh*D*sc)+3,a=document.createElement('canvas');a.width=w;a.height=h;
  const g=a.getContext('2d');g.fillStyle=mono?'#e6eeff':PAL[ci];g.font=`bold ${chh*D*.95*sc}px ui-monospace,Menlo,monospace`;g.textAlign='center';g.textBaseline='middle';g.fillText(ch,w/2,h/2+1);
  return G[k]={a,w:w/D,h:h/D};}
 function build(){P=[];for(let r=0;r<RW;r++)for(let c=0;c<C;c++){const ch=ROWS[r][c];if(ch===' ')continue;
- P.push({gi:P.length,hx:(c+.5)*cw,hy:oy+(r+.5)*chh,x:0,y:0,vx:0,vy:0,r,g:null,gc:glyph(ch,parseInt(CI[r][c],16)),gm:glyph(ch,0,true),fc:glyph(ch,parseInt(CI[r][c],16),false,FS),fm:glyph(ch,0,true,FS),f:null,b:RAMP.indexOf(ch)/(RAMP.length-1),ph:Math.random()*6.28});}}
+ P.push({gi:P.length,hx:ox+(c+.5)*cw,hy:oy+(r+.5)*chh,x:0,y:0,vx:0,vy:0,r,g:null,gc:glyph(ch,parseInt(CI[r][c],16)),gm:glyph(ch,0,true),fc:glyph(ch,parseInt(CI[r][c],16),false,FS),fm:glyph(ch,0,true,FS),f:null,b:RAMP.indexOf(ch)/(RAMP.length-1),ph:Math.random()*6.28});}}
 function applyColor(){STAT=null;for(const p of P){p.g=MONO?p.gm:p.gc;p.f=MONO?p.fm:p.fc;}if(mode==='fluid')GL=FIDX.map(i=>P[i].f);document.getElementById('col').textContent=MONO?'◐ COLOUR':'◐ MONO';}
 function restart(snd){mode='build';if(snd){sweep(BUILD);const pat=[];for(let i=0;i<9;i++)pat.push(10,Math.round(BUILD*1000/9)-10);vib(pat);}t0=performance.now();rip=[];for(const p of P){p.x=p.hx;p.y=p.hy;p.vx=p.vy=0;}}
 function fall(){if(mode==='fluid')return;mode='fluid';initFluid();wave(3.4,.34,1000);wave(2.8,.18,800,1.5);thump();vib([30,40,45,40,70]);}
@@ -71,7 +71,7 @@ function flowSfx(sp,now){if(!AC)return;const on=!MUTE&&mode==='fluid';const v=on
 /* touch */
 function ptr(e,k){if(mode==='build'||mode==='wait'){touch=null;return;}const t=e.touches&&e.touches[0]||e,px=t.clientX,py=t.clientY,n=performance.now();
  if(k==='s'){audio();touch={x:px,y:py,lx:px,ly:py,vx:0,vy:0};rip.push({x:px,y:py,t:n,a:1});touchSfx(1,1);}
- else if(touch){touch.vx=px-touch.x;touch.vy=py-touch.y;touch.x=px;touch.y=py;if(Math.hypot(px-touch.lx,py-touch.ly)>20){rip.push({x:px,y:py,t:n,a:.6});touch.lx=px;touch.ly=py;touchSfx(.5,0);}}
+ else if(touch){touch.vx=px-touch.x;touch.vy=py-touch.y;touch.x=px;touch.y=py;if(Math.hypot(px-touch.lx,py-touch.ly)>20*Math.max(1,cw/3)){rip.push({x:px,y:py,t:n,a:.6});touch.lx=px;touch.ly=py;touchSfx(.5,0);}}
  if(rip.length>14)rip.shift();}
 cv.addEventListener('touchstart',e=>{e.preventDefault();ptr(e,'s')},{passive:false});
 cv.addEventListener('touchmove',e=>{e.preventDefault();ptr(e,'m')},{passive:false});
@@ -87,9 +87,9 @@ function pair(i,j,m,m2){const dx=X[j]-X[i],dy=Y[j]-Y[i],d2=dx*dx+dy*dy;if(d2<m2&
  const vx=(VX[j]-VX[i])*.05,vy=(VY[j]-VY[i])*.05;VX[i]+=vx;VY[i]+=vy;VX[j]-=vx;VY[j]-=vy;}}
 function fluid(){const r=cw*.5*FS,m=2*r,m2=m*m,CS=m,gc=Math.ceil(W/CS)+2,gr=Math.ceil(H/CS)+2;
  if(gc*gr+2!==(CNT&&CNT.length)){CNT=new Int32Array(gc*gr+2);}GC=gc;GR=gr;
- gx+=(tgx-gx)*.2;gy+=(tgy-gy)*.2;const GX=gx*.34,GY=gy*.34,tc=touch;
+ gx+=(tgx-gx)*.2;gy+=(tgy-gy)*.2;const K=Math.max(1,cw/3),GX=gx*.34*K,GY=gy*.34*K,tc=touch,tr=60*K,tr2=tr*tr;
  for(let i=0;i<N;i++){let vx=(VX[i]+GX)*.994,vy=(VY[i]+GY)*.994,px=X[i],py=Y[i];
-  if(tc){const dx=px-tc.x,dy=py-tc.y,d2=dx*dx+dy*dy;if(d2<3600){const d=Math.sqrt(d2)+.01,f=1-d/60;vx+=dx/d*f*1.2+tc.vx*f*.1;vy+=dy/d*f*1.2+tc.vy*f*.1;}}
+  if(tc){const dx=px-tc.x,dy=py-tc.y,d2=dx*dx+dy*dy;if(d2<tr2){const d=Math.sqrt(d2)+.01,f=1-d/tr;vx+=(dx/d*f*1.2+tc.vx*f*.1)*K;vy+=(dy/d*f*1.2+tc.vy*f*.1)*K;}}
   px+=vx;py+=vy;
   if(px<r){px=r;vx*=-.25}else if(px>W-r){px=W-r;vx*=-.25}
   if(py>floor){py=floor;vy*=-.2;vx*=.97}else if(py<r){py=r;vy*=-.25;vx*=.97}
@@ -106,7 +106,7 @@ function fluid(){const r=cw*.5*FS,m=2*r,m2=m*m,CS=m,gc=Math.ceil(W/CS)+2,gr=Math
 function drawFluid(){x.setTransform(1,0,0,1,0,0);
  for(let i=0;i<N;i++){const a=GL[i].a;x.drawImage(a,Math.round(X[i]*D-a.width/2),Math.round(Y[i]*D-a.height/2));}}
 /* render */
-let tiltNote='',lastMode='';const HINT={wait:()=>'',build:()=>'',home:()=>'TOUCH ANYWHERE ON THE PORTRAIT',fluid:()=>tilt?'TILT YOUR PHONE · TOUCH TO STIR':(tiltNote||'TOUCH TO STIR')};
+const COARSE=matchMedia('(pointer:coarse)').matches;let tiltNote='',lastMode='';const HINT={wait:()=>'',build:()=>'',home:()=>COARSE?'TOUCH ANYWHERE ON THE PORTRAIT':'CLICK & DRAG ON THE PORTRAIT',fluid:()=>tilt?'TILT YOUR PHONE · TOUCH TO STIR':(tiltNote||(COARSE?'TOUCH TO STIR':'CLICK & DRAG TO STIR'))};
 let STAT=null,GXa=null,GYa,GIa;
 function mkStatic(){STAT=document.createElement('canvas');STAT.width=cv.width;STAT.height=cv.height;const c=STAT.getContext('2d');for(const p of P){const a=p.g.a;c.drawImage(a,Math.round(p.hx*D-a.width/2),Math.round(p.hy*D-a.height/2));}}
 function frame(now){x.setTransform(1,0,0,1,0,0);x.clearRect(0,0,cv.width,cv.height);if(mode!==lastMode){lastMode=mode;hint.textContent=HINT[mode]();}if(mode==='wait'){requestAnimationFrame(frame);return;}const dt=now-(frame.l||now);frame.l=now;
@@ -115,11 +115,11 @@ function frame(now){x.setTransform(1,0,0,1,0,0);x.clearRect(0,0,cv.width,cv.heig
   rip=rip.filter(r=>now-r.t<2800);if(rip.length>6)rip=rip.slice(-6);
   if(!building&&!rip.length){if(!STAT)mkStatic();x.drawImage(STAT,0,0);}
   else{if(!GXa){GXa=new Float32Array(P.length);GYa=new Float32Array(P.length);GIa=new Int32Array(P.length);}
-   const RR=rip.map(r=>{const age=(now-r.t)/1000,f=age*240,lo=f>170?f-170:0;return{x:r.x,y:r.y,f,hi:(f+60)*(f+60),lo:lo*lo,k:Math.exp(-age*1.6)*r.a}});let gn=0;
+   const K=Math.max(1,cw/3),RR=rip.map(r=>{const age=(now-r.t)/1000,f=age*240*K,lo=f>170*K?f-170*K:0;return{x:r.x,y:r.y,f,hi:(f+60*K)*(f+60*K),lo:lo*lo,k:Math.exp(-age*1.6)*r.a}});let gn=0;
    for(const p of P){let px=p.hx,py=p.hy,a=1,fl=0;
     if(building){const s=(el-p.r/RW*BUILD)/.5;if(s<=0)continue;a=Math.min(1,s);fl=1-a;py-=fl*fl*10;}
     let glow=0;
-    for(const r of RR){const dx=p.hx-r.x,dy=p.hy-r.y,d2=dx*dx+dy*dy;if(d2>r.hi||d2<r.lo)continue;const d=Math.sqrt(d2)+.01,w=d-r.f,o=Math.sin(w*.15)*r.k*Math.exp(-Math.abs(w)/55-d/400)*10;px+=dx/d*o;py+=dy/d*o;glow+=Math.abs(o);}
+    for(const r of RR){const dx=p.hx-r.x,dy=p.hy-r.y,d2=dx*dx+dy*dy;if(d2>r.hi||d2<r.lo)continue;const d=Math.sqrt(d2)+.01,w=d-r.f,o=Math.sin(w*.15/K)*r.k*Math.exp((-Math.abs(w)/55-d/400)/K)*10*K;px+=dx/d*o;py+=dy/d*o;glow+=Math.abs(o);}
     const g=p.g.a,X0=Math.round(px*D-g.width/2),Y0=Math.round(py*D-g.height/2);
     if(a<1){x.globalAlpha=a;x.drawImage(g,X0,Y0);x.globalAlpha=1;}else x.drawImage(g,X0,Y0);
     if(glow>1.6||fl>.3){GXa[gn]=X0;GYa[gn]=Y0;GIa[gn++]=p.gi;}}
@@ -131,7 +131,8 @@ let started=false;const go=document.getElementById('go');
 function start(){if(started)return;started=true;go.style.display='none';restart(true);}
 go.addEventListener('click',()=>{audio();enableTilt();start();});
 setup();build();applyColor();mode='wait';
-addEventListener('resize',()=>{setup();build();applyColor();if(started)restart();else mode='wait';});
+if(!COARSE)go.firstElementChild.innerHTML='CLICK TO BEGIN<small>sound · mouse</small>';
+let lw=innerWidth,lh=innerHeight,rt=0;addEventListener('resize',()=>{clearTimeout(rt);rt=setTimeout(()=>{if(innerWidth===lw&&Math.abs(innerHeight-lh)<160)return;lw=innerWidth;lh=innerHeight;setup();build();applyColor();rip=[];touch=null;mode=started?'home':'wait';},250);});
 try{const c=audio();if(c)setTimeout(()=>{if(c.state==='running')start();},350);}catch(e){}
 requestAnimationFrame(frame);
 </script></body></html>

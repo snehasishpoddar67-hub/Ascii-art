@@ -114,7 +114,7 @@
 
 <div id="go"><div>TAP TO BEGIN</div></div>
 
-<button id="snd">🔊</button>
+<button id="snd" aria-label="Toggle sound" title="Toggle sound">🔊</button>
 
 <div id="bar">
   <button id="fall">▼ FALL</button>
@@ -142,6 +142,12 @@
 
 
 /* ---------- 1. Data & constants ---------- */
+
+/* Stop with a clear message if portrait-data.js did not load */
+if (!window.PORTRAIT) {
+  document.getElementById('go').firstElementChild.textContent = 'portrait-data.js NOT FOUND';
+  throw new Error('portrait-data.js is missing or failed to load');
+}
 
 const PT   = window.PORTRAIT;
 const ROWS = PT.rows;            // ASCII characters, one string per row
@@ -209,13 +215,14 @@ let tiltNote = '';               // message shown if tilt is unavailable
 
 /* Static-render caches */
 let STAT = null;                 // pre-rendered still portrait
+let still = false;               // true while the still portrait is already drawn on screen
 let GXa = null, GYa, GIa;        // glow buffers
 
 /* Fluid simulation arrays */
 let N = 0;
 let X, Y, VX, VY;                // positions & velocities
 let GL;                          // glyph list for fluid particles
-let ORD, CEL, CNT;               // spatial-grid helpers
+let ORD, CEL, CNT, POS;          // spatial-grid helpers (POS is a reused scratch buffer)
 let GC = 0, GR = 0;              // grid columns / rows
 let ema = 16;                    // smoothed frame time
 let iters = 2;                   // solver iterations (adaptive quality)
@@ -369,7 +376,10 @@ function onMotion(e) {
   else         { tgx = 0;  tgy = .3; }
 
   tilt = true;
-  if (mode === 'fluid') hint.textContent = HINT.fluid();
+  if (mode === 'fluid') {
+    const h = HINT.fluid();
+    if (hint.textContent !== h) hint.textContent = h;
+  }
 }
 
 async function enableTilt() {
@@ -868,7 +878,10 @@ function fluid() {
   const gc = Math.ceil(W / CS) + 2;      // grid columns
   const gr = Math.ceil(H / CS) + 2;      // grid rows
 
-  if (gc * gr + 2 !== (CNT && CNT.length)) CNT = new Int32Array(gc * gr + 2);
+  if (gc * gr + 2 !== (CNT && CNT.length)) {
+    CNT = new Int32Array(gc * gr + 2);
+    POS = new Int32Array(gc * gr + 2);
+  }
   GC = gc;
   GR = gr;
 
@@ -932,8 +945,8 @@ function fluid() {
     for (let c = 1; c < CNT.length; c++) CNT[c] += CNT[c - 1];
 
     // sort particles by cell
-    const pos = CNT.slice(0, gc * gr);
-    for (let i = 0; i < N; i++) ORD[pos[CEL[i]]++] = i;
+    POS.set(CNT.subarray(0, gc * gr));
+    for (let i = 0; i < N; i++) ORD[POS[CEL[i]]++] = i;
 
     // check each cell against itself and 4 neighbouring cells
     for (let c = 0; c < gc * gr; c++) {
@@ -991,14 +1004,24 @@ function mkStatic() {
 
 /* Main animation loop */
 function frame(now) {
-  x.setTransform(1, 0, 0, 1, 0, 0);
-  x.clearRect(0, 0, cv.width, cv.height);
-
   // update hint text when the mode changes
   if (mode !== lastMode) {
     lastMode = mode;
     hint.textContent = HINT[mode]();
   }
+
+  // idle fast path: the still portrait is already on screen and nothing is
+  // moving, so skip clearing/redrawing the canvas (saves battery, no visual change)
+  if (mode === 'home' && still && STAT && !rip.length) {
+    frame.l = now;
+    if (AC) flowSfx(0, now);
+    requestAnimationFrame(frame);
+    return;
+  }
+
+  still = false;
+  x.setTransform(1, 0, 0, 1, 0, 0);
+  x.clearRect(0, 0, cv.width, cv.height);
 
   // waiting for the first tap: draw nothing
   if (mode === 'wait') {
@@ -1006,13 +1029,14 @@ function frame(now) {
     return;
   }
 
-  const dt = now - (frame.l || now);
+  const dt = Math.min(now - (frame.l || now), 50);   // clamp so one stalled frame cannot drop quality
   frame.l = now;
 
   if (mode === 'fluid') {
     /* ----- Fluid mode ----- */
     ema += (dt - ema) * .1;
-    iters = ema < 13 ? 2 : 1;          // lower quality if frames are slow
+    if (ema > 14.5) iters = 1;         // lower quality if frames are slow
+    else if (ema < 12.5) iters = 2;
     fluid();
     drawFluid();
 
@@ -1035,6 +1059,7 @@ function frame(now) {
       // idle: just blit the cached still image
       if (!STAT) mkStatic();
       x.drawImage(STAT, 0, 0);
+      still = true;
     }
     else {
       if (!GXa) {
@@ -1182,6 +1207,13 @@ addEventListener('resize', () => {
     touch = null;
     mode = started ? 'home' : 'wait';
   }, 250);
+});
+
+/* Pause sound while the tab/app is in the background */
+document.addEventListener('visibilitychange', () => {
+  if (!AC) return;
+  if (document.hidden) AC.suspend();
+  else if (started) AC.resume();
 });
 
 /* If audio is already allowed (autoplay), skip the start screen */

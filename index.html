@@ -24,7 +24,7 @@ function build(){P=[];for(let r=0;r<RW;r++)for(let c=0;c<C;c++){const ch=ROWS[r]
  P.push({hx:(c+.5)*cw,hy:oy+(r+.5)*chh,x:0,y:0,vx:0,vy:0,r,g:null,gc:glyph(ch,parseInt(CI[r][c],16)),gm:glyph(ch,0,true),fc:glyph(ch,parseInt(CI[r][c],16),false,FS),fm:glyph(ch,0,true,FS),f:null,b:RAMP.indexOf(ch)/(RAMP.length-1),ph:Math.random()*6.28});}}
 function applyColor(){for(const p of P){p.g=MONO?p.gm:p.gc;p.f=MONO?p.fm:p.fc;}if(mode==='fluid')GL=P.map(p=>p.f);document.getElementById('col').textContent=MONO?'◐ COLOUR':'◐ MONO';}
 function restart(snd){mode='build';if(snd){sweep(BUILD);const pat=[];for(let i=0;i<9;i++)pat.push(10,Math.round(BUILD*1000/9)-10);vib(pat);}t0=performance.now();rip=[];for(const p of P){p.x=p.hx;p.y=p.hy;p.vx=p.vy=0;}}
-function fall(){if(mode==='fluid')return;mode='fluid';initFluid();burst(1.3,4000,250,.55);thump();vib([30,40,45,40,70]);}
+function fall(){if(mode==='fluid')return;mode='fluid';initFluid();burst(1.6,1600,200,.3);thump();vib([30,40,45,40,70]);}
 /* tilt: gravity follows the phone */
 const IOS=/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
 function onMotion(e){const a=e.accelerationIncludingGravity;if(!a||a.x==null)return;const s=IOS?-1:1;let ax=-a.x*s/9.8,ay=a.y*s/9.8;
@@ -34,26 +34,26 @@ async function enableTilt(){try{if(window.DeviceMotionEvent&&DeviceMotionEvent.r
  if(!enableTilt.on){addEventListener('devicemotion',onMotion);enableTilt.on=1;}}catch(e){hint.textContent='TILT NEEDS HTTPS';}}
 /* sound (Web Audio synth) + haptics */
 let AC=null,MUTE=false,master,noiseBuf,flowG,flowF,lastVib=0;
-function audio(){if(!AC){const A=window.AudioContext||window.webkitAudioContext;if(!A)return null;AC=new A();master=AC.createGain();master.gain.value=.8;const cp=AC.createDynamicsCompressor();master.connect(cp);cp.connect(AC.destination);
+function audio(){if(!AC){const A=window.AudioContext||window.webkitAudioContext;if(!A)return null;AC=new A();master=AC.createGain();master.gain.value=.4;const lp=AC.createBiquadFilter();lp.type='lowpass';lp.frequency.value=2200;lp.Q.value=.3;const cp=AC.createDynamicsCompressor();master.connect(lp);lp.connect(cp);cp.connect(AC.destination);
  const n=AC.sampleRate*2,b=AC.createBuffer(1,n,AC.sampleRate),d=b.getChannelData(0);for(let i=0;i<n;i++)d[i]=Math.random()*2-1;noiseBuf=b;
- const src=AC.createBufferSource();src.buffer=b;src.loop=true;flowF=AC.createBiquadFilter();flowF.type='bandpass';flowF.frequency.value=600;flowF.Q.value=.9;flowG=AC.createGain();flowG.gain.value=0;src.connect(flowF);flowF.connect(flowG);flowG.connect(master);src.start();}
+ const src=AC.createBufferSource();src.buffer=b;src.loop=true;flowF=AC.createBiquadFilter();flowF.type='bandpass';flowF.frequency.value=600;flowF.Q.value=.5;flowG=AC.createGain();flowG.gain.value=0;src.connect(flowF);flowF.connect(flowG);flowG.connect(master);src.start();}
  if(AC.state==='suspended')AC.resume();return AC;}
 function vib(p){if(!MUTE&&navigator.vibrate){try{navigator.vibrate(p)}catch(e){}}}
 function env(g,t,a,v,dur){g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(v,t+a);g.gain.exponentialRampToValueAtTime(.0008,t+dur);}
-function bloop(v,f){if(!AC||MUTE)return;const t=AC.currentTime,o=AC.createOscillator(),g=AC.createGain();o.type='sine';o.frequency.setValueAtTime(f,t);o.frequency.exponentialRampToValueAtTime(f*.42,t+.22);
- env(g,t,.008,v,.3);o.connect(g);g.connect(master);o.start(t);o.stop(t+.32);
- const o2=AC.createOscillator(),g2=AC.createGain();o2.type='sine';o2.frequency.setValueAtTime(f*2.01,t);o2.frequency.exponentialRampToValueAtTime(f*.9,t+.15);env(g2,t,.005,v*.25,.18);o2.connect(g2);g2.connect(master);o2.start(t);o2.stop(t+.2);}
+function bloop(v,f){if(!AC||MUTE)return;const t=AC.currentTime,o=AC.createOscillator(),g=AC.createGain();o.type='sine';o.frequency.setValueAtTime(f,t);o.frequency.exponentialRampToValueAtTime(f*.6,t+.3);
+ env(g,t,.03,v,.45);o.connect(g);g.connect(master);o.start(t);o.stop(t+.5);
+ const o2=AC.createOscillator(),g2=AC.createGain();o2.type='sine';o2.frequency.setValueAtTime(f*2.01,t);o2.frequency.exponentialRampToValueAtTime(f*.9,t+.15);env(g2,t,.03,v*.1,.25);o2.connect(g2);g2.connect(master);o2.start(t);o2.stop(t+.3);}
 function burst(dur,f0,f1,v,type){if(!AC||MUTE)return;const t=AC.currentTime,s=AC.createBufferSource(),f=AC.createBiquadFilter(),g=AC.createGain();s.buffer=noiseBuf;f.type=type||'lowpass';f.frequency.setValueAtTime(f0,t);f.frequency.exponentialRampToValueAtTime(f1,t+dur);
- env(g,t,.03,v,dur);s.connect(f);f.connect(g);g.connect(master);s.start(t);s.stop(t+dur+.05);}
-function thump(){if(!AC||MUTE)return;const t=AC.currentTime,o=AC.createOscillator(),g=AC.createGain();o.frequency.setValueAtTime(140,t);o.frequency.exponentialRampToValueAtTime(45,t+.35);env(g,t,.005,.7,.4);o.connect(g);g.connect(master);o.start(t);o.stop(t+.45);}
-function sweep(dur){if(!AC||MUTE)return;const t=AC.currentTime,o=AC.createOscillator(),g=AC.createGain(),l=AC.createOscillator(),lg=AC.createGain();o.type='triangle';o.frequency.setValueAtTime(220,t);o.frequency.exponentialRampToValueAtTime(2000,t+dur);
- g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.07,t+.15);g.gain.setValueAtTime(.07,t+dur-.2);g.gain.linearRampToValueAtTime(0,t+dur+.1);
- l.frequency.value=14;lg.gain.value=.03;l.connect(lg);lg.connect(g.gain);o.connect(g);g.connect(master);o.start(t);l.start(t);o.stop(t+dur+.15);l.stop(t+dur+.15);
- for(const [f,d] of [[1318,0],[1760,.14],[2637,.3]]){const c=AC.createOscillator(),cg=AC.createGain();c.frequency.value=f;env(cg,t+dur+d,.01,.12,.9);c.connect(cg);cg.connect(master);c.start(t+dur+d);c.stop(t+dur+d+1);}
- burst(dur,6000,500,.05,'highpass');}
-function tick(){if(!AC||MUTE)return;const t=AC.currentTime,o=AC.createOscillator(),g=AC.createGain();o.type='square';o.frequency.value=1500;env(g,t,.002,.08,.05);o.connect(g);g.connect(master);o.start(t);o.stop(t+.06);}
-function touchSfx(a,start){if(!AC)return;if(mode==='fluid'){burst(.18,2500,400,.25*a);vib(start?14:5);}else{bloop(.4*a,start?340+Math.random()*80:520+Math.random()*260);vib(start?14:5);}}
-function flowSfx(sp,now){if(!AC)return;const on=!MUTE&&mode==='fluid';const v=on?Math.min(.32,sp*.1):0;flowG.gain.setTargetAtTime(v,AC.currentTime,.08);if(on)flowF.frequency.setTargetAtTime(350+Math.min(sp,4)*380,AC.currentTime,.1);
+ env(g,t,Math.min(.25,dur*.35),v,dur);s.connect(f);f.connect(g);g.connect(master);s.start(t);s.stop(t+dur+.05);}
+function thump(){if(!AC||MUTE)return;const t=AC.currentTime,o=AC.createOscillator(),g=AC.createGain();o.frequency.setValueAtTime(140,t);o.frequency.exponentialRampToValueAtTime(45,t+.35);env(g,t,.03,.3,.5);o.connect(g);g.connect(master);o.start(t);o.stop(t+.45);}
+function sweep(dur){if(!AC||MUTE)return;const t=AC.currentTime,o=AC.createOscillator(),g=AC.createGain(),l=AC.createOscillator(),lg=AC.createGain();o.type='sine';o.frequency.setValueAtTime(180,t);o.frequency.exponentialRampToValueAtTime(900,t+dur);
+ g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.05,t+.4);g.gain.setValueAtTime(.05,t+dur-.3);g.gain.linearRampToValueAtTime(0,t+dur+.1);
+ l.frequency.value=5;lg.gain.value=.012;l.connect(lg);lg.connect(g.gain);o.connect(g);g.connect(master);o.start(t);l.start(t);o.stop(t+dur+.15);l.stop(t+dur+.15);
+ for(const [f,d] of [[523,0],[659,.2],[784,.4]]){const c=AC.createOscillator(),cg=AC.createGain();c.frequency.value=f;env(cg,t+dur+d,.06,.06,1.4);c.connect(cg);cg.connect(master);c.start(t+dur+d);c.stop(t+dur+d+1.5);}
+}
+function tick(){if(!AC||MUTE)return;const t=AC.currentTime,o=AC.createOscillator(),g=AC.createGain();o.type='sine';o.frequency.value=620;env(g,t,.01,.05,.12);o.connect(g);g.connect(master);o.start(t);o.stop(t+.15);}
+function touchSfx(a,start){if(!AC)return;if(mode==='fluid'){burst(.3,1200,300,.14*a);vib(start?14:5);}else{bloop(.3*a,start?230+Math.random()*50:320+Math.random()*140);vib(start?14:5);}}
+function flowSfx(sp,now){if(!AC)return;const on=!MUTE&&mode==='fluid';const v=on?Math.min(.11,sp*.035):0;flowG.gain.setTargetAtTime(v,AC.currentTime,.08);if(on)flowF.frequency.setTargetAtTime(260+Math.min(sp,4)*200,AC.currentTime,.1);
  if(on&&sp>1.2&&now-lastVib>150){lastVib=now;vib(Math.min(14,3+sp*2));}}
 /* touch */
 function ptr(e,k){const t=e.touches&&e.touches[0]||e,px=t.clientX,py=t.clientY,n=performance.now();

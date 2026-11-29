@@ -4,9 +4,10 @@ canvas{background:radial-gradient(ellipse at 50% 42%,#0b1426 0,#050912 55%,#0203
 #hint{position:fixed;top:calc(8px + env(safe-area-inset-top,0px));left:0;right:0;text-align:center;font-size:11px;letter-spacing:.14em;color:rgba(200,220,255,.45);pointer-events:none}
 #bar{position:fixed;left:0;right:0;bottom:0;display:flex;gap:12px;padding:12px 16px calc(12px + env(safe-area-inset-bottom,0px));z-index:2}
 button{flex:1;padding:15px 0;font:700 13px/1 ui-monospace,Menlo,monospace;letter-spacing:.1em;color:#dfeaff;background:linear-gradient(180deg,rgba(150,190,255,.18),rgba(150,190,255,.05));border:1px solid rgba(160,200,255,.4);border-radius:16px;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);box-shadow:0 0 18px rgba(110,160,255,.18);-webkit-tap-highlight-color:transparent}
+#snd{position:fixed;top:calc(4px + env(safe-area-inset-top,0px));right:10px;flex:none;width:42px;padding:10px 0;font-size:16px;z-index:3}
 button:active{background:rgba(160,200,255,.35)}</style></head><body>
 <canvas id="c"></canvas><div id="hint">TOUCH THE WATER</div>
-<div id="bar"><button id="fall">▼ FALL</button><button id="re">↻ RESTART</button><button id="col">◐ MONO</button></div>
+<button id="snd">🔊</button><div id="bar"><button id="fall">▼ FALL</button><button id="re">↻ RESTART</button><button id="col">◐ MONO</button></div>
 <script src="portrait-data.js"></script>
 <script>
 const PT=window.PORTRAIT,ROWS=PT.rows,CI=PT.colors,PAL=PT.palette,RAMP=PT.ramp,C=ROWS[0].length,RW=ROWS.length,CA=PT.cellAspect,BAR=80,BUILD=3.6;
@@ -22,8 +23,8 @@ function glyph(ch,ci,mono,sc){sc=sc||1;const k=ch+ci+(mono?'m':'')+sc;if(G[k])re
 function build(){P=[];for(let r=0;r<RW;r++)for(let c=0;c<C;c++){const ch=ROWS[r][c];if(ch===' ')continue;
  P.push({hx:(c+.5)*cw,hy:oy+(r+.5)*chh,x:0,y:0,vx:0,vy:0,r,g:null,gc:glyph(ch,parseInt(CI[r][c],16)),gm:glyph(ch,0,true),fc:glyph(ch,parseInt(CI[r][c],16),false,FS),fm:glyph(ch,0,true,FS),f:null,b:RAMP.indexOf(ch)/(RAMP.length-1),ph:Math.random()*6.28});}}
 function applyColor(){for(const p of P){p.g=MONO?p.gm:p.gc;p.f=MONO?p.fm:p.fc;}if(mode==='fluid')GL=P.map(p=>p.f);document.getElementById('col').textContent=MONO?'◐ COLOUR':'◐ MONO';}
-function restart(){mode='build';t0=performance.now();rip=[];for(const p of P){p.x=p.hx;p.y=p.hy;p.vx=p.vy=0;}}
-function fall(){if(mode==='fluid')return;mode='fluid';initFluid();}
+function restart(snd){mode='build';if(snd){sweep(BUILD);const pat=[];for(let i=0;i<9;i++)pat.push(10,Math.round(BUILD*1000/9)-10);vib(pat);}t0=performance.now();rip=[];for(const p of P){p.x=p.hx;p.y=p.hy;p.vx=p.vy=0;}}
+function fall(){if(mode==='fluid')return;mode='fluid';initFluid();burst(1.3,4000,250,.55);thump();vib([30,40,45,40,70]);}
 /* tilt: gravity follows the phone */
 const IOS=/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
 function onMotion(e){const a=e.accelerationIncludingGravity;if(!a||a.x==null)return;const s=IOS?-1:1;let ax=-a.x*s/9.8,ay=a.y*s/9.8;
@@ -31,16 +32,40 @@ function onMotion(e){const a=e.accelerationIncludingGravity;if(!a||a.x==null)ret
  const l=Math.hypot(ax,ay);if(l>.08){tgx=ax;tgy=ay;}else{tgx=0;tgy=.3;}tilt=true;hint.textContent='TILT YOUR PHONE';}
 async function enableTilt(){try{if(window.DeviceMotionEvent&&DeviceMotionEvent.requestPermission){const r=await DeviceMotionEvent.requestPermission();if(r!=='granted'){hint.textContent='ALLOW MOTION ACCESS FOR TILT';return;}}
  if(!enableTilt.on){addEventListener('devicemotion',onMotion);enableTilt.on=1;}}catch(e){hint.textContent='TILT NEEDS HTTPS';}}
+/* sound (Web Audio synth) + haptics */
+let AC=null,MUTE=false,master,noiseBuf,flowG,flowF,lastVib=0;
+function audio(){if(!AC){const A=window.AudioContext||window.webkitAudioContext;if(!A)return null;AC=new A();master=AC.createGain();master.gain.value=.8;const cp=AC.createDynamicsCompressor();master.connect(cp);cp.connect(AC.destination);
+ const n=AC.sampleRate*2,b=AC.createBuffer(1,n,AC.sampleRate),d=b.getChannelData(0);for(let i=0;i<n;i++)d[i]=Math.random()*2-1;noiseBuf=b;
+ const src=AC.createBufferSource();src.buffer=b;src.loop=true;flowF=AC.createBiquadFilter();flowF.type='bandpass';flowF.frequency.value=600;flowF.Q.value=.9;flowG=AC.createGain();flowG.gain.value=0;src.connect(flowF);flowF.connect(flowG);flowG.connect(master);src.start();}
+ if(AC.state==='suspended')AC.resume();return AC;}
+function vib(p){if(!MUTE&&navigator.vibrate){try{navigator.vibrate(p)}catch(e){}}}
+function env(g,t,a,v,dur){g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(v,t+a);g.gain.exponentialRampToValueAtTime(.0008,t+dur);}
+function bloop(v,f){if(!AC||MUTE)return;const t=AC.currentTime,o=AC.createOscillator(),g=AC.createGain();o.type='sine';o.frequency.setValueAtTime(f,t);o.frequency.exponentialRampToValueAtTime(f*.42,t+.22);
+ env(g,t,.008,v,.3);o.connect(g);g.connect(master);o.start(t);o.stop(t+.32);
+ const o2=AC.createOscillator(),g2=AC.createGain();o2.type='sine';o2.frequency.setValueAtTime(f*2.01,t);o2.frequency.exponentialRampToValueAtTime(f*.9,t+.15);env(g2,t,.005,v*.25,.18);o2.connect(g2);g2.connect(master);o2.start(t);o2.stop(t+.2);}
+function burst(dur,f0,f1,v,type){if(!AC||MUTE)return;const t=AC.currentTime,s=AC.createBufferSource(),f=AC.createBiquadFilter(),g=AC.createGain();s.buffer=noiseBuf;f.type=type||'lowpass';f.frequency.setValueAtTime(f0,t);f.frequency.exponentialRampToValueAtTime(f1,t+dur);
+ env(g,t,.03,v,dur);s.connect(f);f.connect(g);g.connect(master);s.start(t);s.stop(t+dur+.05);}
+function thump(){if(!AC||MUTE)return;const t=AC.currentTime,o=AC.createOscillator(),g=AC.createGain();o.frequency.setValueAtTime(140,t);o.frequency.exponentialRampToValueAtTime(45,t+.35);env(g,t,.005,.7,.4);o.connect(g);g.connect(master);o.start(t);o.stop(t+.45);}
+function sweep(dur){if(!AC||MUTE)return;const t=AC.currentTime,o=AC.createOscillator(),g=AC.createGain(),l=AC.createOscillator(),lg=AC.createGain();o.type='triangle';o.frequency.setValueAtTime(220,t);o.frequency.exponentialRampToValueAtTime(2000,t+dur);
+ g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.07,t+.15);g.gain.setValueAtTime(.07,t+dur-.2);g.gain.linearRampToValueAtTime(0,t+dur+.1);
+ l.frequency.value=14;lg.gain.value=.03;l.connect(lg);lg.connect(g.gain);o.connect(g);g.connect(master);o.start(t);l.start(t);o.stop(t+dur+.15);l.stop(t+dur+.15);
+ for(const [f,d] of [[1318,0],[1760,.14],[2637,.3]]){const c=AC.createOscillator(),cg=AC.createGain();c.frequency.value=f;env(cg,t+dur+d,.01,.12,.9);c.connect(cg);cg.connect(master);c.start(t+dur+d);c.stop(t+dur+d+1);}
+ burst(dur,6000,500,.05,'highpass');}
+function tick(){if(!AC||MUTE)return;const t=AC.currentTime,o=AC.createOscillator(),g=AC.createGain();o.type='square';o.frequency.value=1500;env(g,t,.002,.08,.05);o.connect(g);g.connect(master);o.start(t);o.stop(t+.06);}
+function touchSfx(a,start){if(!AC)return;if(mode==='fluid'){burst(.18,2500,400,.25*a);vib(start?14:5);}else{bloop(.4*a,start?340+Math.random()*80:520+Math.random()*260);vib(start?14:5);}}
+function flowSfx(sp,now){if(!AC)return;const on=!MUTE&&mode==='fluid';const v=on?Math.min(.32,sp*.1):0;flowG.gain.setTargetAtTime(v,AC.currentTime,.08);if(on)flowF.frequency.setTargetAtTime(350+Math.min(sp,4)*380,AC.currentTime,.1);
+ if(on&&sp>1.2&&now-lastVib>150){lastVib=now;vib(Math.min(14,3+sp*2));}}
 /* touch */
 function ptr(e,k){const t=e.touches&&e.touches[0]||e,px=t.clientX,py=t.clientY,n=performance.now();
- if(k==='s'){touch={x:px,y:py,lx:px,ly:py,vx:0,vy:0};rip.push({x:px,y:py,t:n,a:1});}
- else if(touch){touch.vx=px-touch.x;touch.vy=py-touch.y;touch.x=px;touch.y=py;if(Math.hypot(px-touch.lx,py-touch.ly)>20){rip.push({x:px,y:py,t:n,a:.6});touch.lx=px;touch.ly=py;}}
+ if(k==='s'){audio();touch={x:px,y:py,lx:px,ly:py,vx:0,vy:0};rip.push({x:px,y:py,t:n,a:1});touchSfx(1,1);}
+ else if(touch){touch.vx=px-touch.x;touch.vy=py-touch.y;touch.x=px;touch.y=py;if(Math.hypot(px-touch.lx,py-touch.ly)>20){rip.push({x:px,y:py,t:n,a:.6});touch.lx=px;touch.ly=py;touchSfx(.5,0);}}
  if(rip.length>14)rip.shift();}
 cv.addEventListener('touchstart',e=>{e.preventDefault();ptr(e,'s')},{passive:false});
 cv.addEventListener('touchmove',e=>{e.preventDefault();ptr(e,'m')},{passive:false});
 cv.addEventListener('touchend',()=>touch=null);cv.addEventListener('touchcancel',()=>touch=null);
 cv.addEventListener('mousedown',e=>ptr(e,'s'));cv.addEventListener('mousemove',e=>e.buttons&&ptr(e,'m'));addEventListener('mouseup',()=>touch=null);
-document.getElementById('fall').onclick=()=>{enableTilt();fall()};document.getElementById('col').onclick=()=>{MONO=!MONO;applyColor()};document.getElementById('re').onclick=()=>{enableTilt();restart()};
+document.getElementById('fall').onclick=()=>{audio();enableTilt();fall()};document.getElementById('col').onclick=()=>{audio();MONO=!MONO;applyColor();tick();vib(8)};document.getElementById('re').onclick=()=>{audio();enableTilt();restart(true)};
+document.getElementById('snd').onclick=()=>{audio();MUTE=!MUTE;document.getElementById('snd').textContent=MUTE?'🔇':'🔊';if(MUTE&&navigator.vibrate)navigator.vibrate(0);else tick();};
 /* fluid physics (typed arrays + sorted grid, adaptive quality) */
 let N=0,X,Y,VX,VY,GL,ORD,CEL,CNT,GC=0,GR=0,ema=16,iters=2,fast=true;
 function initFluid(){N=P.length;X=new Float32Array(N);Y=new Float32Array(N);VX=new Float32Array(N);VY=new Float32Array(N);ORD=new Int32Array(N);CEL=new Int32Array(N);GL=P.map(p=>p.f);
@@ -73,7 +98,7 @@ function drawFluid(){x.setTransform(1,0,0,1,0,0);
 /* render */
 function frame(now){x.setTransform(1,0,0,1,0,0);x.clearRect(0,0,cv.width,cv.height);const dt=now-(frame.l||now);frame.l=now;if(mode==='fluid'){ema+=(dt-ema)*.1;iters=ema>22?1:2;fast=ema<19;}x.setTransform(D,0,0,D,0,0);
  const T=now/1000;rip=rip.filter(r=>now-r.t<2800);
- if(mode==='fluid'){fluid();drawFluid();} else{const el=(now-t0)/1000,building=mode==='build',front=building?oy+el/BUILD*chh*RW*1.04:1e9;
+ if(mode==='fluid'){fluid();drawFluid();let sp=0;for(let i=0;i<N;i+=9)sp+=Math.abs(VX[i])+Math.abs(VY[i]);flowSfx(sp/(N/9),now);} else{if(AC)flowSfx(0,now);const el=(now-t0)/1000,building=mode==='build',front=building?oy+el/BUILD*chh*RW*1.04:1e9;
   for(const p of P){let px=p.hx,py=p.hy+Math.sin(T*1.4+p.ph)*.18,a=1,flash=0;
    if(building){const s=(el-p.r/RW*BUILD)/.5;if(s<=0)continue;a=Math.min(1,s);flash=1-a;py-=flash*flash*10;}
    let glow=0;

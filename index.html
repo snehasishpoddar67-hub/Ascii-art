@@ -5,9 +5,11 @@ canvas{background:radial-gradient(ellipse at 50% 42%,#0b1426 0,#050912 55%,#0203
 #bar{position:fixed;left:0;right:0;bottom:0;display:flex;gap:12px;padding:12px 16px calc(12px + env(safe-area-inset-bottom,0px));z-index:2}
 button{flex:1;padding:15px 0;font:700 13px/1 ui-monospace,Menlo,monospace;letter-spacing:.1em;color:#dfeaff;background:linear-gradient(180deg,rgba(150,190,255,.18),rgba(150,190,255,.05));border:1px solid rgba(160,200,255,.4);border-radius:16px;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);box-shadow:0 0 18px rgba(110,160,255,.18);-webkit-tap-highlight-color:transparent}
 #snd{position:fixed;top:calc(4px + env(safe-area-inset-top,0px));right:10px;flex:none;width:42px;padding:10px 0;font-size:16px;z-index:3}
+#go{position:fixed;inset:0;z-index:5;display:flex;align-items:center;justify-content:center;text-align:center;background:radial-gradient(ellipse at 50% 42%,#0b1426 0,#050912 55%,#020307 100%);color:#cfe0ff;font:700 18px ui-monospace,Menlo,monospace;letter-spacing:.3em;animation:pl 2.4s ease-in-out infinite;cursor:pointer}
+#go small{display:block;margin-top:14px;font-size:11px;letter-spacing:.22em;opacity:.55}@keyframes pl{50%{opacity:.55}}
 button:active{background:rgba(160,200,255,.35)}</style></head><body>
 <canvas id="c"></canvas><div id="hint">TOUCH THE WATER</div>
-<button id="snd">🔊</button><div id="bar"><button id="fall">▼ FALL</button><button id="re">↻ RESTART</button><button id="col">◐ MONO</button></div>
+<div id="go"><div>TAP TO BEGIN<small>sound · touch · tilt</small></div></div><button id="snd">🔊</button><div id="bar"><button id="fall">▼ FALL</button><button id="re">↻ RESTART</button><button id="col">◐ MONO</button></div>
 <script src="portrait-data.js"></script>
 <script>
 const PT=window.PORTRAIT,ROWS=PT.rows,CI=PT.colors,PAL=PT.palette,RAMP=PT.ramp,C=ROWS[0].length,RW=ROWS.length,CA=PT.cellAspect,BAR=80,BUILD=3.6;
@@ -24,7 +26,7 @@ function build(){P=[];for(let r=0;r<RW;r++)for(let c=0;c<C;c++){const ch=ROWS[r]
  P.push({gi:P.length,hx:(c+.5)*cw,hy:oy+(r+.5)*chh,x:0,y:0,vx:0,vy:0,r,g:null,gc:glyph(ch,parseInt(CI[r][c],16)),gm:glyph(ch,0,true),fc:glyph(ch,parseInt(CI[r][c],16),false,FS),fm:glyph(ch,0,true,FS),f:null,b:RAMP.indexOf(ch)/(RAMP.length-1),ph:Math.random()*6.28});}}
 function applyColor(){STAT=null;for(const p of P){p.g=MONO?p.gm:p.gc;p.f=MONO?p.fm:p.fc;}if(mode==='fluid')GL=FIDX.map(i=>P[i].f);document.getElementById('col').textContent=MONO?'◐ COLOUR':'◐ MONO';}
 function restart(snd){mode='build';if(snd){sweep(BUILD);const pat=[];for(let i=0;i<9;i++)pat.push(10,Math.round(BUILD*1000/9)-10);vib(pat);}t0=performance.now();rip=[];for(const p of P){p.x=p.hx;p.y=p.hy;p.vx=p.vy=0;}}
-function fall(){if(mode==='fluid')return;mode='fluid';initFluid();burst(1.8,800,150,.22);thump();vib([30,40,45,40,70]);}
+function fall(){if(mode==='fluid')return;mode='fluid';initFluid();wave(3.4,.34,1000);wave(2.8,.18,800,1.5);thump();vib([30,40,45,40,70]);}
 /* tilt: gravity follows the phone */
 const IOS=/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
 function onMotion(e){const a=e.accelerationIncludingGravity;if(!a||a.x==null)return;const s=IOS?-1:1;let ax=-a.x*s/9.8,ay=a.y*s/9.8;
@@ -33,16 +35,23 @@ function onMotion(e){const a=e.accelerationIncludingGravity;if(!a||a.x==null)ret
 async function enableTilt(){try{if(window.DeviceMotionEvent&&DeviceMotionEvent.requestPermission){const r=await DeviceMotionEvent.requestPermission();if(r!=='granted'){hint.textContent='ALLOW MOTION ACCESS FOR TILT';return;}}
  if(!enableTilt.on){addEventListener('devicemotion',onMotion);enableTilt.on=1;}}catch(e){hint.textContent='TILT NEEDS HTTPS';}}
 /* sound (Web Audio synth) + haptics */
-let AC=null,MUTE=false,master,noiseBuf,flowG,flowF,lastVib=0;
-function audio(){if(!AC){const A=window.AudioContext||window.webkitAudioContext;if(!A)return null;AC=new A();master=AC.createGain();master.gain.value=.4;const lp=AC.createBiquadFilter();lp.type='lowpass';lp.frequency.value=2800;lp.Q.value=.3;const cp=AC.createDynamicsCompressor();master.connect(lp);lp.connect(cp);cp.connect(AC.destination);
- const n=AC.sampleRate*2,b=AC.createBuffer(1,n,AC.sampleRate),d=b.getChannelData(0);let ls=0;for(let i=0;i<n;i++){ls=(ls+.02*(Math.random()*2-1))/1.02;d[i]=ls*3.5;}noiseBuf=b;
- const src=AC.createBufferSource();src.buffer=b;src.loop=true;flowF=AC.createBiquadFilter();flowF.type='lowpass';flowF.frequency.value=300;flowF.Q.value=.3;flowG=AC.createGain();flowG.gain.value=0;src.connect(flowF);flowF.connect(flowG);flowG.connect(master);src.start();}
+let AC=null,MUTE=false,master,noiseBuf,pinkBuf,flowG,flowF,lastVib=0;
+function audio(){if(!AC){const A=window.AudioContext||window.webkitAudioContext;if(!A)return null;AC=new A();master=AC.createGain();master.gain.value=.4;const lp=AC.createBiquadFilter();lp.type='lowpass';lp.frequency.value=3400;lp.Q.value=.3;const cp=AC.createDynamicsCompressor();master.connect(lp);lp.connect(cp);cp.connect(AC.destination);
+ const n=AC.sampleRate*4,b=AC.createBuffer(1,n,AC.sampleRate),d=b.getChannelData(0);let ls=0;for(let i=0;i<n;i++){ls=(ls+.02*(Math.random()*2-1))/1.02;d[i]=ls*3.5;}noiseBuf=b;
+ const pb=AC.createBuffer(1,n,AC.sampleRate),pd=pb.getChannelData(0);let b0=0,b1=0,b2=0,b3=0,b4=0,b5=0,b6=0;for(let i=0;i<n;i++){const w=Math.random()*2-1;b0=.99886*b0+w*.0555179;b1=.99332*b1+w*.0750759;b2=.969*b2+w*.153852;b3=.8665*b3+w*.3104856;b4=.55*b4+w*.5329522;b5=-.7616*b5-w*.016898;pd[i]=(b0+b1+b2+b3+b4+b5+b6+w*.5362)*.11;b6=w*.115926;}pinkBuf=pb;
+ const src=AC.createBufferSource();src.buffer=pb;src.loop=true;flowF=AC.createBiquadFilter();flowF.type='lowpass';flowF.frequency.value=500;flowF.Q.value=.4;const wg=AC.createGain();wg.gain.value=.55;flowG=AC.createGain();flowG.gain.value=0;
+ src.connect(flowF);flowF.connect(wg);wg.connect(flowG);flowG.connect(master);src.start();
+ for(const [hz,tgt,amt] of [[.13,wg.gain,.42],[.13,flowF.frequency,260],[.071,wg.gain,.12]]){const l=AC.createOscillator(),lg=AC.createGain();l.frequency.value=hz;lg.gain.value=amt;l.connect(lg);lg.connect(tgt);l.start();}}
  if(AC.state==='suspended')AC.resume();return AC;}
 function vib(p){if(!MUTE&&navigator.vibrate){try{navigator.vibrate(p)}catch(e){}}}
 function env(g,t,a,v,dur){g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(v,t+a);g.gain.exponentialRampToValueAtTime(.0008,t+dur);}
 function bloop(v,f){if(!AC||MUTE)return;const t=AC.currentTime;
- for(const [d,m,k] of [[0,1,1],[.1,1.3,.22]]){const o=AC.createOscillator(),g=AC.createGain(),t1=t+d,ff=f*m;o.type='sine';o.frequency.setValueAtTime(ff,t1);o.frequency.exponentialRampToValueAtTime(ff*2.1,t1+.08);o.frequency.exponentialRampToValueAtTime(ff*1.7,t1+.2);
-  g.gain.setValueAtTime(0,t1);g.gain.linearRampToValueAtTime(v*k,t1+.008);g.gain.exponentialRampToValueAtTime(.001,t1+.2);o.connect(g);g.connect(master);o.start(t1);o.stop(t1+.25);}}
+ for(const [d,m,k,r] of [[0,1,1,2.7],[.12,1.18,.32,2.4],[.22,1.4,.12,2.2]]){const o=AC.createOscillator(),g=AC.createGain(),t1=t+d,ff=f*m;o.type='sine';o.frequency.setValueAtTime(ff,t1);o.frequency.exponentialRampToValueAtTime(ff*r,t1+.055);
+  g.gain.setValueAtTime(0,t1);g.gain.linearRampToValueAtTime(v*k,t1+.004);g.gain.exponentialRampToValueAtTime(.001,t1+.17);o.connect(g);g.connect(master);o.start(t1);o.stop(t1+.2);}
+ const s=AC.createBufferSource(),bp=AC.createBiquadFilter(),cg=AC.createGain();s.buffer=pinkBuf;bp.type='bandpass';bp.frequency.value=2200;bp.Q.value=.8;env(cg,t,.002,v*.45,.04);s.connect(bp);bp.connect(cg);cg.connect(master);s.start(t,Math.random()*2);s.stop(t+.05);}
+function wave(dur,peak,f1,delay){if(!AC||MUTE)return;const t=AC.currentTime+(delay||0),s=AC.createBufferSource(),f=AC.createBiquadFilter(),g=AC.createGain();s.buffer=pinkBuf;s.loop=true;f.type='lowpass';f.Q.value=.4;
+ f.frequency.setValueAtTime(220,t);f.frequency.exponentialRampToValueAtTime(f1,t+dur*.4);f.frequency.exponentialRampToValueAtTime(200,t+dur);
+ g.gain.setValueAtTime(.0008,t);g.gain.exponentialRampToValueAtTime(peak,t+dur*.4);g.gain.exponentialRampToValueAtTime(.0008,t+dur);s.connect(f);f.connect(g);g.connect(master);s.start(t,Math.random()*2);s.stop(t+dur+.1);}
 function burst(dur,f0,f1,v){if(!AC||MUTE)return;const t=AC.currentTime,s=AC.createBufferSource(),f=AC.createBiquadFilter(),g=AC.createGain();s.buffer=noiseBuf;f.type='lowpass';f.Q.value=.3;f.frequency.setValueAtTime(f0,t);f.frequency.exponentialRampToValueAtTime(f1,t+dur);
  env(g,t,Math.min(.3,dur*.4),v,dur);s.connect(f);f.connect(g);g.connect(master);s.start(t);s.stop(t+dur+.05);}
 function thump(){if(!AC||MUTE)return;const t=AC.currentTime,o=AC.createOscillator(),g=AC.createGain();o.frequency.setValueAtTime(95,t);o.frequency.exponentialRampToValueAtTime(50,t+.4);env(g,t,.05,.14,.5);o.connect(g);g.connect(master);o.start(t);o.stop(t+.55);}
@@ -50,8 +59,8 @@ function sweep(dur){if(!AC||MUTE)return;const t=AC.currentTime,o=AC.createOscill
  g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.045,t+.5);g.gain.setValueAtTime(.045,t+dur-.3);g.gain.linearRampToValueAtTime(0,t+dur+.1);o.connect(g);g.connect(master);o.start(t);o.stop(t+dur+.15);
  for(const [f,d] of [[523,0],[659,.2],[784,.4]]){const c=AC.createOscillator(),cg=AC.createGain();c.frequency.value=f;env(cg,t+dur+d,.06,.06,1.4);c.connect(cg);cg.connect(master);c.start(t+dur+d);c.stop(t+dur+d+1.5);}}
 function tick(){if(!AC||MUTE)return;const t=AC.currentTime,o=AC.createOscillator(),g=AC.createGain();o.type='sine';o.frequency.value=620;env(g,t,.01,.05,.12);o.connect(g);g.connect(master);o.start(t);o.stop(t+.15);}
-function touchSfx(a,start){if(!AC||mode==='build')return;if(mode==='fluid'){burst(.4,700,200,.12*a);vib(start?14:5);}else{bloop(.22*a,start?420+Math.random()*120:520+Math.random()*280);vib(start?14:5);}}
-function flowSfx(sp,now){if(!AC)return;const on=!MUTE&&mode==='fluid';const v=on?Math.min(.13,sp*.04):0;flowG.gain.setTargetAtTime(v,AC.currentTime,.08);if(on)flowF.frequency.setTargetAtTime(200+Math.min(sp,4)*140,AC.currentTime,.1);
+function touchSfx(a,start){if(!AC||mode==='build')return;if(mode==='fluid'){wave(.9,.1*a,750);vib(start?14:5);}else{bloop(.3*a,start?480+Math.random()*140:620+Math.random()*320);vib(start?14:5);}}
+function flowSfx(sp,now){if(!AC)return;const on=!MUTE&&mode==='fluid';const v=on?Math.min(.2,sp*.06):0;flowG.gain.setTargetAtTime(v,AC.currentTime,.08);if(on)flowF.frequency.setTargetAtTime(420+Math.min(sp,4)*90,AC.currentTime,.3);
  if(on&&sp>1.2&&now-lastVib>150){lastVib=now;vib(Math.min(14,3+sp*2));}}
 /* touch */
 function ptr(e,k){const t=e.touches&&e.touches[0]||e,px=t.clientX,py=t.clientY,n=performance.now();
@@ -93,7 +102,7 @@ function drawFluid(){x.setTransform(1,0,0,1,0,0);
 /* render */
 let STAT=null,GXa=null,GYa,GIa;
 function mkStatic(){STAT=document.createElement('canvas');STAT.width=cv.width;STAT.height=cv.height;const c=STAT.getContext('2d');for(const p of P){const a=p.g.a;c.drawImage(a,Math.round(p.hx*D-a.width/2),Math.round(p.hy*D-a.height/2));}}
-function frame(now){x.setTransform(1,0,0,1,0,0);x.clearRect(0,0,cv.width,cv.height);const dt=now-(frame.l||now);frame.l=now;
+function frame(now){x.setTransform(1,0,0,1,0,0);x.clearRect(0,0,cv.width,cv.height);if(mode==='wait'){requestAnimationFrame(frame);return;}const dt=now-(frame.l||now);frame.l=now;
  if(mode==='fluid'){ema+=(dt-ema)*.1;iters=ema<13?2:1;fluid();drawFluid();let sp=0;for(let i=0;i<N;i+=9)sp+=Math.abs(VX[i])+Math.abs(VY[i]);flowSfx(sp/(N/9),now);}
  else{if(AC)flowSfx(0,now);const el=(now-t0)/1000,building=mode==='build';
   rip=rip.filter(r=>now-r.t<2800);if(rip.length>6)rip=rip.slice(-6);
@@ -111,6 +120,11 @@ function frame(now){x.setTransform(1,0,0,1,0,0);x.clearRect(0,0,cv.width,cv.heig
    if(building){x.setTransform(D,0,0,D,0,0);const f=oy+el/BUILD*chh*RW*1.04,gr=x.createLinearGradient(0,f-26,0,f+2);gr.addColorStop(0,'rgba(120,180,255,0)');gr.addColorStop(1,'rgba(190,225,255,.5)');
     x.globalCompositeOperation='lighter';x.fillStyle=gr;x.fillRect(0,f-26,W,28);x.globalCompositeOperation='source-over';if(el>BUILD+.8){mode='home';}}}}
  requestAnimationFrame(frame);}
-setup();build();applyColor();restart();addEventListener('resize',()=>{setup();build();applyColor();restart();});
+let started=false;const go=document.getElementById('go');
+function start(){if(started)return;started=true;go.style.display='none';restart(true);}
+go.addEventListener('click',()=>{audio();enableTilt();start();});
+setup();build();applyColor();mode='wait';
+addEventListener('resize',()=>{setup();build();applyColor();if(started)restart();else mode='wait';});
+try{const c=audio();if(c)setTimeout(()=>{if(c.state==='running')start();},350);}catch(e){}
 requestAnimationFrame(frame);
 </script></body></html>

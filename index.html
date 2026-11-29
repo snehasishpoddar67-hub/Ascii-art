@@ -3,10 +3,10 @@
 canvas{background:radial-gradient(ellipse at 50% 42%,#0b1426 0,#050912 55%,#020307 100%);display:block;position:fixed;inset:0;width:100%;height:100%}
 #hint{position:fixed;top:calc(8px + env(safe-area-inset-top,0px));left:0;right:0;text-align:center;font-size:11px;letter-spacing:.14em;color:rgba(200,220,255,.45);pointer-events:none}
 #bar{position:fixed;left:0;right:0;bottom:0;display:flex;gap:12px;padding:12px 16px calc(12px + env(safe-area-inset-bottom,0px));z-index:2}
-button{flex:1;padding:15px 0;font:700 14px/1 ui-monospace,Menlo,monospace;letter-spacing:.14em;color:#dfeaff;background:linear-gradient(180deg,rgba(150,190,255,.18),rgba(150,190,255,.05));border:1px solid rgba(160,200,255,.4);border-radius:16px;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);box-shadow:0 0 18px rgba(110,160,255,.18);-webkit-tap-highlight-color:transparent}
+button{flex:1;padding:15px 0;font:700 13px/1 ui-monospace,Menlo,monospace;letter-spacing:.1em;color:#dfeaff;background:linear-gradient(180deg,rgba(150,190,255,.18),rgba(150,190,255,.05));border:1px solid rgba(160,200,255,.4);border-radius:16px;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);box-shadow:0 0 18px rgba(110,160,255,.18);-webkit-tap-highlight-color:transparent}
 button:active{background:rgba(160,200,255,.35)}</style></head><body>
 <canvas id="c"></canvas><div id="hint">TOUCH THE WATER</div>
-<div id="bar"><button id="fall">▼ FALL</button><button id="re">↻ RESTART</button></div>
+<div id="bar"><button id="fall">▼ FALL</button><button id="re">↻ RESTART</button><button id="col">◐ MONO</button></div>
 <script src="portrait-data.js"></script>
 <script>
 const PT=window.PORTRAIT,ROWS=PT.rows,CI=PT.colors,PAL=PT.palette,RAMP=PT.ramp,C=ROWS[0].length,RW=ROWS.length,CA=PT.cellAspect,BAR=80,BUILD=3.6;
@@ -14,11 +14,13 @@ const cv=document.getElementById('c'),x=cv.getContext('2d'),hint=document.getEle
 let W,H,D,cw,chh,oy,floor,P=[],G={},mode='home',t0=0,rip=[],touch=null,gx=0,gy=1,tgx=0,tgy=1,tilt=false;
 function setup(){D=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;cv.width=W*D;cv.height=H*D;
  cw=W/C;chh=cw*CA;oy=Math.max(40,(H-BAR-chh*RW)/2);floor=H-BAR-2;G={};}
-function glyph(ch,ci){const k=ch+ci;if(G[k])return G[k];const w=Math.ceil(cw*D)+3,h=Math.ceil(chh*D)+3,a=document.createElement('canvas');a.width=w;a.height=h;
- const g=a.getContext('2d');g.fillStyle=PAL[ci];g.font=`bold ${chh*D*.95}px ui-monospace,Menlo,monospace`;g.textAlign='center';g.textBaseline='middle';g.fillText(ch,w/2,h/2+1);
+let MONO=false;
+function glyph(ch,ci,mono){const k=ch+ci+(mono?'m':'');if(G[k])return G[k];const w=Math.ceil(cw*D)+3,h=Math.ceil(chh*D)+3,a=document.createElement('canvas');a.width=w;a.height=h;
+ const g=a.getContext('2d');g.fillStyle=mono?'#e6eeff':PAL[ci];g.font=`bold ${chh*D*.95}px ui-monospace,Menlo,monospace`;g.textAlign='center';g.textBaseline='middle';g.fillText(ch,w/2,h/2+1);
  return G[k]={a,w:w/D,h:h/D};}
 function build(){P=[];for(let r=0;r<RW;r++)for(let c=0;c<C;c++){const ch=ROWS[r][c];if(ch===' ')continue;
- P.push({hx:(c+.5)*cw,hy:oy+(r+.5)*chh,x:0,y:0,vx:0,vy:0,r,g:glyph(ch,parseInt(CI[r][c],16)),b:RAMP.indexOf(ch)/(RAMP.length-1),ph:Math.random()*6.28});}}
+ P.push({hx:(c+.5)*cw,hy:oy+(r+.5)*chh,x:0,y:0,vx:0,vy:0,r,g:null,gc:glyph(ch,parseInt(CI[r][c],16)),gm:glyph(ch,0,true),b:RAMP.indexOf(ch)/(RAMP.length-1),ph:Math.random()*6.28});}}
+function applyColor(){for(const p of P)p.g=MONO?p.gm:p.gc;if(mode==='fluid')GL=P.map(p=>p.g);document.getElementById('col').textContent=MONO?'◐ COLOUR':'◐ MONO';}
 function restart(){mode='build';t0=performance.now();rip=[];for(const p of P){p.x=p.hx;p.y=p.hy;p.vx=p.vy=0;}}
 function fall(){if(mode==='fluid')return;mode='fluid';initFluid();}
 /* tilt: gravity follows the phone */
@@ -37,7 +39,7 @@ cv.addEventListener('touchstart',e=>{e.preventDefault();ptr(e,'s')},{passive:fal
 cv.addEventListener('touchmove',e=>{e.preventDefault();ptr(e,'m')},{passive:false});
 cv.addEventListener('touchend',()=>touch=null);cv.addEventListener('touchcancel',()=>touch=null);
 cv.addEventListener('mousedown',e=>ptr(e,'s'));cv.addEventListener('mousemove',e=>e.buttons&&ptr(e,'m'));addEventListener('mouseup',()=>touch=null);
-document.getElementById('fall').onclick=()=>{enableTilt();fall()};document.getElementById('re').onclick=()=>{enableTilt();restart()};
+document.getElementById('fall').onclick=()=>{enableTilt();fall()};document.getElementById('col').onclick=()=>{MONO=!MONO;applyColor()};document.getElementById('re').onclick=()=>{enableTilt();restart()};
 /* fluid physics (typed arrays + sorted grid, adaptive quality) */
 let N=0,X,Y,VX,VY,GL,ORD,CEL,CNT,GC=0,GR=0,ema=16,iters=2,fast=true;
 function initFluid(){N=P.length;X=new Float32Array(N);Y=new Float32Array(N);VX=new Float32Array(N);VY=new Float32Array(N);ORD=new Int32Array(N);CEL=new Int32Array(N);GL=P.map(p=>p.g);
@@ -83,6 +85,6 @@ function frame(now){x.setTransform(1,0,0,1,0,0);x.clearRect(0,0,cv.width,cv.heig
   if(building){const f=front,gr=x.createLinearGradient(0,f-26,0,f+2);gr.addColorStop(0,'rgba(120,180,255,0)');gr.addColorStop(1,'rgba(190,225,255,.55)');
    x.globalCompositeOperation='lighter';x.fillStyle=gr;x.fillRect(0,f-26,W,28);x.globalCompositeOperation='source-over';if(el>BUILD+.8)mode='home';}}
  requestAnimationFrame(frame);}
-setup();build();restart();addEventListener('resize',()=>{setup();build();restart();});
+setup();build();applyColor();restart();addEventListener('resize',()=>{setup();build();applyColor();restart();});
 requestAnimationFrame(frame);
 </script></body></html>

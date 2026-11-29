@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no"><title>ASCII Water Portrait</title>
 <style>html,body{margin:0;height:100%;background:#03050a;overflow:hidden;touch-action:none;overscroll-behavior:none;font-family:ui-monospace,Menlo,monospace}
-canvas{display:block;position:fixed;inset:0;width:100%;height:100%}
+canvas{background:radial-gradient(ellipse at 50% 42%,#0b1426 0,#050912 55%,#020307 100%);display:block;position:fixed;inset:0;width:100%;height:100%}
 #hint{position:fixed;top:calc(8px + env(safe-area-inset-top,0px));left:0;right:0;text-align:center;font-size:11px;letter-spacing:.14em;color:rgba(200,220,255,.45);pointer-events:none}
 #bar{position:fixed;left:0;right:0;bottom:0;display:flex;gap:12px;padding:12px 16px calc(12px + env(safe-area-inset-bottom,0px));z-index:2}
 button{flex:1;padding:15px 0;font:700 14px/1 ui-monospace,Menlo,monospace;letter-spacing:.14em;color:#dfeaff;background:linear-gradient(180deg,rgba(150,190,255,.18),rgba(150,190,255,.05));border:1px solid rgba(160,200,255,.4);border-radius:16px;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);box-shadow:0 0 18px rgba(110,160,255,.18);-webkit-tap-highlight-color:transparent}
@@ -11,18 +11,16 @@ button:active{background:rgba(160,200,255,.35)}</style></head><body>
 <script>
 const PT=window.PORTRAIT,ROWS=PT.rows,CI=PT.colors,PAL=PT.palette,RAMP=PT.ramp,C=ROWS[0].length,RW=ROWS.length,CA=PT.cellAspect,BAR=80,BUILD=3.6;
 const cv=document.getElementById('c'),x=cv.getContext('2d'),hint=document.getElementById('hint');
-let W,H,D,cw,chh,oy,floor,P=[],G={},bgc,mode='home',t0=0,rip=[],touch=null,gx=0,gy=1,tgx=0,tgy=1,tilt=false;
-function setup(){D=Math.min(devicePixelRatio||1,3);W=innerWidth;H=innerHeight;cv.width=W*D;cv.height=H*D;
- cw=W/C;chh=cw*CA;oy=Math.max(40,(H-BAR-chh*RW)/2);floor=H-BAR-2;G={};
- bgc=document.createElement('canvas');bgc.width=W*D;bgc.height=H*D;const b=bgc.getContext('2d');
- const g=b.createRadialGradient(W/2,H*.42,10,W/2,H*.42,H*.75);g.addColorStop(0,'#0b1426');g.addColorStop(.55,'#050912');g.addColorStop(1,'#020307');b.fillStyle=g;b.fillRect(0,0,W*D,H*D);}
+let W,H,D,cw,chh,oy,floor,P=[],G={},mode='home',t0=0,rip=[],touch=null,gx=0,gy=1,tgx=0,tgy=1,tilt=false;
+function setup(){D=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;cv.width=W*D;cv.height=H*D;
+ cw=W/C;chh=cw*CA;oy=Math.max(40,(H-BAR-chh*RW)/2);floor=H-BAR-2;G={};}
 function glyph(ch,ci){const k=ch+ci;if(G[k])return G[k];const w=Math.ceil(cw*D)+3,h=Math.ceil(chh*D)+3,a=document.createElement('canvas');a.width=w;a.height=h;
  const g=a.getContext('2d');g.fillStyle=PAL[ci];g.font=`bold ${chh*D*.95}px ui-monospace,Menlo,monospace`;g.textAlign='center';g.textBaseline='middle';g.fillText(ch,w/2,h/2+1);
  return G[k]={a,w:w/D,h:h/D};}
 function build(){P=[];for(let r=0;r<RW;r++)for(let c=0;c<C;c++){const ch=ROWS[r][c];if(ch===' ')continue;
  P.push({hx:(c+.5)*cw,hy:oy+(r+.5)*chh,x:0,y:0,vx:0,vy:0,r,g:glyph(ch,parseInt(CI[r][c],16)),b:RAMP.indexOf(ch)/(RAMP.length-1),ph:Math.random()*6.28});}}
 function restart(){mode='build';t0=performance.now();rip=[];for(const p of P){p.x=p.hx;p.y=p.hy;p.vx=p.vy=0;}}
-function fall(){if(mode==='fluid')return;mode='fluid';for(const p of P){p.x=p.hx;p.y=p.hy;p.vx=(Math.random()-.5)*.6;p.vy=Math.random()*.4;}}
+function fall(){if(mode==='fluid')return;mode='fluid';initFluid();}
 /* tilt: gravity follows the phone */
 const IOS=/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
 function onMotion(e){const a=e.accelerationIncludingGravity;if(!a||a.x==null)return;const s=IOS?-1:1;let ax=-a.x*s/9.8,ay=a.y*s/9.8;
@@ -40,29 +38,39 @@ cv.addEventListener('touchmove',e=>{e.preventDefault();ptr(e,'m')},{passive:fals
 cv.addEventListener('touchend',()=>touch=null);cv.addEventListener('touchcancel',()=>touch=null);
 cv.addEventListener('mousedown',e=>ptr(e,'s'));cv.addEventListener('mousemove',e=>e.buttons&&ptr(e,'m'));addEventListener('mouseup',()=>touch=null);
 document.getElementById('fall').onclick=()=>{enableTilt();fall()};document.getElementById('re').onclick=()=>{enableTilt();restart()};
-/* fluid physics */
-const R=()=>cw*.5;
-function fluid(){const r=R(),CS=r*2.2,n=P.length,gc=Math.ceil(W/CS)+2,gr=Math.ceil(H/CS)+2,head=new Int32Array(gc*gr),nx=new Int32Array(n);
- gx+=(tgx-gx)*.2;gy+=(tgy-gy)*.2;const GX=gx*.34,GY=gy*.34;
- for(const p of P){p.vx+=GX;p.vy+=GY;p.vx*=.994;p.vy*=.994;
-  if(touch){const dx=p.x-touch.x,dy=p.y-touch.y,d2=dx*dx+dy*dy;if(d2<3600){const d=Math.sqrt(d2)+.01,f=1-d/60;p.vx+=dx/d*f*1.2+touch.vx*f*.1;p.vy+=dy/d*f*1.2+touch.vy*f*.1;}}
-  p.x+=p.vx;p.y+=p.vy;
-  if(p.x<r){p.x=r;p.vx*=-.25}else if(p.x>W-r){p.x=W-r;p.vx*=-.25}
-  if(p.y>floor){p.y=floor;p.vy*=-.2;p.vx*=.97}else if(p.y<r){p.y=r;p.vy*=-.25;p.vx*=.97}}
- for(let it=0;it<2;it++){head.fill(-1);
-  for(let i=0;i<n;i++){const p=P[i],k=((p.y/CS)|0)*gc+((p.x/CS)|0);nx[i]=head[k];head[k]=i;}
-  for(let i=0;i<n;i++){const p=P[i],cx=(p.x/CS)|0,cy=(p.y/CS)|0;
-   for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++){const yy=cy+a,xx=cx+b;if(yy<0||xx<0||yy>=gr||xx>=gc)continue;
-    for(let j=head[yy*gc+xx];j>=0;j=nx[j]){if(j<=i)continue;const q=P[j],dx=q.x-p.x,dy=q.y-p.y,d2=dx*dx+dy*dy,m=2*r;
-     if(d2<m*m&&d2>1e-6){const d=Math.sqrt(d2),s=(m-d)/d*.5,ux=dx*s,uy=dy*s;p.x-=ux;p.y-=uy;q.x+=ux;q.y+=uy;
-      const vx=(q.vx-p.vx)*.05,vy=(q.vy-p.vy)*.05;p.vx+=vx;p.vy+=vy;q.vx-=vx;q.vy-=vy;}}}}
-  for(const p of P){if(p.y>floor)p.y=floor;else if(p.y<r)p.y=r;if(p.x<r)p.x=r;else if(p.x>W-r)p.x=W-r;}}}
+/* fluid physics (typed arrays + sorted grid, adaptive quality) */
+let N=0,X,Y,VX,VY,GL,ORD,CEL,CNT,GC=0,GR=0,ema=16,iters=2,fast=true;
+function initFluid(){N=P.length;X=new Float32Array(N);Y=new Float32Array(N);VX=new Float32Array(N);VY=new Float32Array(N);ORD=new Int32Array(N);CEL=new Int32Array(N);GL=P.map(p=>p.g);
+ for(let i=0;i<N;i++){X[i]=P[i].hx;Y[i]=P[i].hy;VX[i]=(Math.random()-.5)*.6;VY[i]=Math.random()*.4;}}
+function pair(i,j,m,m2){const dx=X[j]-X[i],dy=Y[j]-Y[i],d2=dx*dx+dy*dy;if(d2<m2&&d2>1e-6){const d=Math.sqrt(d2),s=(m-d)/d*.5,ux=dx*s,uy=dy*s;X[i]-=ux;Y[i]-=uy;X[j]+=ux;Y[j]+=uy;
+ const vx=(VX[j]-VX[i])*.05,vy=(VY[j]-VY[i])*.05;VX[i]+=vx;VY[i]+=vy;VX[j]-=vx;VY[j]-=vy;}}
+function fluid(){const r=cw*.5,m=2*r,m2=m*m,CS=m,gc=Math.ceil(W/CS)+2,gr=Math.ceil(H/CS)+2;
+ if(gc*gr+2!==(CNT&&CNT.length)){CNT=new Int32Array(gc*gr+2);}GC=gc;GR=gr;
+ gx+=(tgx-gx)*.2;gy+=(tgy-gy)*.2;const GX=gx*.34,GY=gy*.34,tc=touch;
+ for(let i=0;i<N;i++){let vx=(VX[i]+GX)*.994,vy=(VY[i]+GY)*.994,px=X[i],py=Y[i];
+  if(tc){const dx=px-tc.x,dy=py-tc.y,d2=dx*dx+dy*dy;if(d2<3600){const d=Math.sqrt(d2)+.01,f=1-d/60;vx+=dx/d*f*1.2+tc.vx*f*.1;vy+=dy/d*f*1.2+tc.vy*f*.1;}}
+  px+=vx;py+=vy;
+  if(px<r){px=r;vx*=-.25}else if(px>W-r){px=W-r;vx*=-.25}
+  if(py>floor){py=floor;vy*=-.2;vx*=.97}else if(py<r){py=r;vy*=-.25;vx*=.97}
+  X[i]=px;Y[i]=py;VX[i]=vx;VY[i]=vy;}
+ for(let it=0;it<iters;it++){CNT.fill(0);
+  for(let i=0;i<N;i++){const c=((Y[i]/CS)|0)*gc+((X[i]/CS)|0);CEL[i]=c;CNT[c+1]++;}
+  for(let c=1;c<CNT.length;c++)CNT[c]+=CNT[c-1];
+  const pos=CNT.slice(0,gc*gr);for(let i=0;i<N;i++)ORD[pos[CEL[i]]++]=i;
+  for(let c=0;c<gc*gr;c++){const s=CNT[c],e=CNT[c+1];if(s===e)continue;
+   for(let k=s;k<e;k++){const i=ORD[k];
+    for(let k2=k+1;k2<e;k2++)pair(i,ORD[k2],m,m2);
+    for(let o=0;o<4;o++){const cc=c+(o===0?1:o===1?gc-1:o===2?gc:gc+1);if(cc>=gc*gr)continue;for(let k2=CNT[cc],e2=CNT[cc+1];k2<e2;k2++)pair(i,ORD[k2],m,m2);}}}
+  for(let i=0;i<N;i++){if(Y[i]>floor)Y[i]=floor;else if(Y[i]<r)Y[i]=r;if(X[i]<r)X[i]=r;else if(X[i]>W-r)X[i]=W-r;}}}
+function drawFluid(){x.setTransform(1,0,0,1,0,0);
+ for(let i=0;i<N;i++){const a=GL[i].a;x.drawImage(a,Math.round(X[i]*D-a.width/2),Math.round(Y[i]*D-a.height/2));}
+ if(fast){x.globalCompositeOperation='lighter';x.globalAlpha=.5;
+  for(let i=0;i<N;i++){if(Math.abs(VX[i])+Math.abs(VY[i])>1.6){const a=GL[i].a;x.drawImage(a,Math.round(X[i]*D-a.width/2),Math.round(Y[i]*D-a.height/2));}}
+  x.globalAlpha=1;x.globalCompositeOperation='source-over';}}
 /* render */
-function frame(now){x.setTransform(1,0,0,1,0,0);x.globalCompositeOperation='source-over';x.drawImage(bgc,0,0);x.setTransform(D,0,0,D,0,0);
+function frame(now){x.setTransform(1,0,0,1,0,0);x.clearRect(0,0,cv.width,cv.height);const dt=now-(frame.l||now);frame.l=now;if(mode==='fluid'){ema+=(dt-ema)*.1;iters=ema>22?1:2;fast=ema<19;}x.setTransform(D,0,0,D,0,0);
  const T=now/1000;rip=rip.filter(r=>now-r.t<2800);
- if(mode==='fluid'){fluid();for(const p of P){const g=p.g,sp=Math.abs(p.vx)+Math.abs(p.vy);x.drawImage(g.a,p.x-g.w/2,p.y-g.h/2,g.w,g.h);
-   if(sp>1.4){x.globalCompositeOperation='lighter';x.globalAlpha=Math.min(.7,sp*.12);x.drawImage(g.a,p.x-g.w/2,p.y-g.h/2,g.w,g.h);x.globalAlpha=1;x.globalCompositeOperation='source-over';}}}
- else{const el=(now-t0)/1000,building=mode==='build',front=building?oy+el/BUILD*chh*RW*1.04:1e9;
+ if(mode==='fluid'){fluid();drawFluid();} else{const el=(now-t0)/1000,building=mode==='build',front=building?oy+el/BUILD*chh*RW*1.04:1e9;
   for(const p of P){let px=p.hx,py=p.hy+Math.sin(T*1.4+p.ph)*.18,a=1,flash=0;
    if(building){const s=(el-p.r/RW*BUILD)/.5;if(s<=0)continue;a=Math.min(1,s);flash=1-a;py-=flash*flash*10;}
    let glow=0;

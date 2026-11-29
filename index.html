@@ -15,12 +15,13 @@ let W,H,D,cw,chh,oy,floor,P=[],G={},mode='home',t0=0,rip=[],touch=null,gx=0,gy=1
 function setup(){D=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;cv.width=W*D;cv.height=H*D;
  cw=W/C;chh=cw*CA;oy=Math.max(40,(H-BAR-chh*RW)/2);floor=H-BAR-2;G={};}
 let MONO=false;
-function glyph(ch,ci,mono){const k=ch+ci+(mono?'m':'');if(G[k])return G[k];const w=Math.ceil(cw*D)+3,h=Math.ceil(chh*D)+3,a=document.createElement('canvas');a.width=w;a.height=h;
- const g=a.getContext('2d');g.fillStyle=mono?'#e6eeff':PAL[ci];g.font=`bold ${chh*D*.95}px ui-monospace,Menlo,monospace`;g.textAlign='center';g.textBaseline='middle';g.fillText(ch,w/2,h/2+1);
+const FS=1.9;
+function glyph(ch,ci,mono,sc){sc=sc||1;const k=ch+ci+(mono?'m':'')+sc;if(G[k])return G[k];const w=Math.ceil(cw*D*sc)+3,h=Math.ceil(chh*D*sc)+3,a=document.createElement('canvas');a.width=w;a.height=h;
+ const g=a.getContext('2d');g.fillStyle=mono?'#e6eeff':PAL[ci];g.font=`bold ${chh*D*.95*sc}px ui-monospace,Menlo,monospace`;g.textAlign='center';g.textBaseline='middle';g.fillText(ch,w/2,h/2+1);
  return G[k]={a,w:w/D,h:h/D};}
 function build(){P=[];for(let r=0;r<RW;r++)for(let c=0;c<C;c++){const ch=ROWS[r][c];if(ch===' ')continue;
- P.push({hx:(c+.5)*cw,hy:oy+(r+.5)*chh,x:0,y:0,vx:0,vy:0,r,g:null,gc:glyph(ch,parseInt(CI[r][c],16)),gm:glyph(ch,0,true),b:RAMP.indexOf(ch)/(RAMP.length-1),ph:Math.random()*6.28});}}
-function applyColor(){for(const p of P)p.g=MONO?p.gm:p.gc;if(mode==='fluid')GL=P.map(p=>p.g);document.getElementById('col').textContent=MONO?'◐ COLOUR':'◐ MONO';}
+ P.push({hx:(c+.5)*cw,hy:oy+(r+.5)*chh,x:0,y:0,vx:0,vy:0,r,g:null,gc:glyph(ch,parseInt(CI[r][c],16)),gm:glyph(ch,0,true),fc:glyph(ch,parseInt(CI[r][c],16),false,FS),fm:glyph(ch,0,true,FS),f:null,b:RAMP.indexOf(ch)/(RAMP.length-1),ph:Math.random()*6.28});}}
+function applyColor(){for(const p of P){p.g=MONO?p.gm:p.gc;p.f=MONO?p.fm:p.fc;}if(mode==='fluid')GL=P.map(p=>p.f);document.getElementById('col').textContent=MONO?'◐ COLOUR':'◐ MONO';}
 function restart(){mode='build';t0=performance.now();rip=[];for(const p of P){p.x=p.hx;p.y=p.hy;p.vx=p.vy=0;}}
 function fall(){if(mode==='fluid')return;mode='fluid';initFluid();}
 /* tilt: gravity follows the phone */
@@ -42,11 +43,11 @@ cv.addEventListener('mousedown',e=>ptr(e,'s'));cv.addEventListener('mousemove',e
 document.getElementById('fall').onclick=()=>{enableTilt();fall()};document.getElementById('col').onclick=()=>{MONO=!MONO;applyColor()};document.getElementById('re').onclick=()=>{enableTilt();restart()};
 /* fluid physics (typed arrays + sorted grid, adaptive quality) */
 let N=0,X,Y,VX,VY,GL,ORD,CEL,CNT,GC=0,GR=0,ema=16,iters=2,fast=true;
-function initFluid(){N=P.length;X=new Float32Array(N);Y=new Float32Array(N);VX=new Float32Array(N);VY=new Float32Array(N);ORD=new Int32Array(N);CEL=new Int32Array(N);GL=P.map(p=>p.g);
+function initFluid(){N=P.length;X=new Float32Array(N);Y=new Float32Array(N);VX=new Float32Array(N);VY=new Float32Array(N);ORD=new Int32Array(N);CEL=new Int32Array(N);GL=P.map(p=>p.f);
  for(let i=0;i<N;i++){X[i]=P[i].hx;Y[i]=P[i].hy;VX[i]=(Math.random()-.5)*.6;VY[i]=Math.random()*.4;}}
 function pair(i,j,m,m2){const dx=X[j]-X[i],dy=Y[j]-Y[i],d2=dx*dx+dy*dy;if(d2<m2&&d2>1e-6){const d=Math.sqrt(d2),s=(m-d)/d*.5,ux=dx*s,uy=dy*s;X[i]-=ux;Y[i]-=uy;X[j]+=ux;Y[j]+=uy;
  const vx=(VX[j]-VX[i])*.05,vy=(VY[j]-VY[i])*.05;VX[i]+=vx;VY[i]+=vy;VX[j]-=vx;VY[j]-=vy;}}
-function fluid(){const r=cw*.5,m=2*r,m2=m*m,CS=m,gc=Math.ceil(W/CS)+2,gr=Math.ceil(H/CS)+2;
+function fluid(){const r=cw*.5*FS,m=2*r,m2=m*m,CS=m,gc=Math.ceil(W/CS)+2,gr=Math.ceil(H/CS)+2;
  if(gc*gr+2!==(CNT&&CNT.length)){CNT=new Int32Array(gc*gr+2);}GC=gc;GR=gr;
  gx+=(tgx-gx)*.2;gy+=(tgy-gy)*.2;const GX=gx*.34,GY=gy*.34,tc=touch;
  for(let i=0;i<N;i++){let vx=(VX[i]+GX)*.994,vy=(VY[i]+GY)*.994,px=X[i],py=Y[i];

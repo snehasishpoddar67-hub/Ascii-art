@@ -8,7 +8,7 @@ button{flex:1;padding:15px 0;font:700 13px/1 ui-monospace,Menlo,monospace;letter
 #go{position:fixed;inset:0;z-index:5;display:flex;align-items:center;justify-content:center;text-align:center;background:radial-gradient(ellipse at 50% 42%,#0b1426 0,#050912 55%,#020307 100%);color:#cfe0ff;font:700 18px ui-monospace,Menlo,monospace;letter-spacing:.3em;animation:pl 2.4s ease-in-out infinite;cursor:pointer}
 #go small{display:block;margin-top:14px;font-size:11px;letter-spacing:.22em;opacity:.55}@keyframes pl{50%{opacity:.55}}
 button:active{background:rgba(160,200,255,.35)}</style></head><body>
-<canvas id="c"></canvas><div id="hint">TOUCH THE WATER</div>
+<canvas id="c"></canvas><div id="hint"></div>
 <div id="go"><div>TAP TO BEGIN<small>sound · touch · tilt</small></div></div><button id="snd">🔊</button><div id="bar"><button id="fall">▼ FALL</button><button id="re">↻ RESTART</button><button id="col">◐ MONO</button></div>
 <script src="portrait-data.js"></script>
 <script>
@@ -31,12 +31,13 @@ function fall(){if(mode==='fluid')return;mode='fluid';initFluid();wave(3.4,.34,1
 const IOS=/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
 function onMotion(e){const a=e.accelerationIncludingGravity;if(!a||a.x==null)return;const s=IOS?-1:1;let ax=-a.x*s/9.8,ay=a.y*s/9.8;
  const sw=screen.orientation?screen.orientation.angle:0;if(sw===90){[ax,ay]=[-ay,ax]}else if(sw===270){[ax,ay]=[ay,-ax]}
- const l=Math.hypot(ax,ay);if(l>.08){tgx=ax;tgy=ay;}else{tgx=0;tgy=.3;}tilt=true;hint.textContent='TILT YOUR PHONE';}
-async function enableTilt(){try{if(window.DeviceMotionEvent&&DeviceMotionEvent.requestPermission){const r=await DeviceMotionEvent.requestPermission();if(r!=='granted'){hint.textContent='ALLOW MOTION ACCESS FOR TILT';return;}}
- if(!enableTilt.on){addEventListener('devicemotion',onMotion);enableTilt.on=1;}}catch(e){hint.textContent='TILT NEEDS HTTPS';}}
+ const l=Math.hypot(ax,ay);if(l>.08){tgx=ax;tgy=ay;}else{tgx=0;tgy=.3;}tilt=true;if(mode==='fluid')hint.textContent=HINT.fluid();}
+async function enableTilt(){try{if(window.DeviceMotionEvent&&DeviceMotionEvent.requestPermission){const r=await DeviceMotionEvent.requestPermission();if(r!=='granted'){tiltNote='ALLOW MOTION ACCESS FOR TILT';return;}}
+ if(!enableTilt.on){addEventListener('devicemotion',onMotion);enableTilt.on=1;}}catch(e){tiltNote='TILT NEEDS HTTPS';}}
 /* sound (Web Audio synth) + haptics */
-let AC=null,MUTE=false,master,noiseBuf,pinkBuf,flowG,flowF,lastVib=0;
+let AC=null,MUTE=false,master,noiseBuf,pinkBuf,revS,lastDrop=0,flowG,flowF,lastVib=0;
 function audio(){if(!AC){const A=window.AudioContext||window.webkitAudioContext;if(!A)return null;AC=new A();master=AC.createGain();master.gain.value=.4;const lp=AC.createBiquadFilter();lp.type='lowpass';lp.frequency.value=3400;lp.Q.value=.3;const cp=AC.createDynamicsCompressor();master.connect(lp);lp.connect(cp);cp.connect(AC.destination);
+ const rev=AC.createConvolver(),L=Math.floor(AC.sampleRate*.7),ir=AC.createBuffer(2,L,AC.sampleRate);for(let c=0;c<2;c++){const q=ir.getChannelData(c);for(let i=0;i<L;i++)q[i]=(Math.random()*2-1)*Math.pow(1-i/L,2.6);}rev.buffer=ir;const rg=AC.createGain();rg.gain.value=.3;rev.connect(rg);rg.connect(master);revS=AC.createGain();revS.gain.value=.7;revS.connect(rev);
  const n=AC.sampleRate*4,b=AC.createBuffer(1,n,AC.sampleRate),d=b.getChannelData(0);let ls=0;for(let i=0;i<n;i++){ls=(ls+.02*(Math.random()*2-1))/1.02;d[i]=ls*3.5;}noiseBuf=b;
  const pb=AC.createBuffer(1,n,AC.sampleRate),pd=pb.getChannelData(0);let b0=0,b1=0,b2=0,b3=0,b4=0,b5=0,b6=0;for(let i=0;i<n;i++){const w=Math.random()*2-1;b0=.99886*b0+w*.0555179;b1=.99332*b1+w*.0750759;b2=.969*b2+w*.153852;b3=.8665*b3+w*.3104856;b4=.55*b4+w*.5329522;b5=-.7616*b5-w*.016898;pd[i]=(b0+b1+b2+b3+b4+b5+b6+w*.5362)*.11;b6=w*.115926;}pinkBuf=pb;
  const src=AC.createBufferSource();src.buffer=pb;src.loop=true;flowF=AC.createBiquadFilter();flowF.type='lowpass';flowF.frequency.value=500;flowF.Q.value=.4;const wg=AC.createGain();wg.gain.value=.55;flowG=AC.createGain();flowG.gain.value=0;
@@ -46,9 +47,10 @@ function audio(){if(!AC){const A=window.AudioContext||window.webkitAudioContext;
 function vib(p){if(!MUTE&&navigator.vibrate){try{navigator.vibrate(p)}catch(e){}}}
 function env(g,t,a,v,dur){g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(v,t+a);g.gain.exponentialRampToValueAtTime(.0008,t+dur);}
 function bloop(v,f){if(!AC||MUTE)return;const t=AC.currentTime;
- for(const [d,m,k,r] of [[0,1,1,2.7],[.12,1.18,.32,2.4],[.22,1.4,.12,2.2]]){const o=AC.createOscillator(),g=AC.createGain(),t1=t+d,ff=f*m;o.type='sine';o.frequency.setValueAtTime(ff,t1);o.frequency.exponentialRampToValueAtTime(ff*r,t1+.055);
-  g.gain.setValueAtTime(0,t1);g.gain.linearRampToValueAtTime(v*k,t1+.004);g.gain.exponentialRampToValueAtTime(.001,t1+.17);o.connect(g);g.connect(master);o.start(t1);o.stop(t1+.2);}
- const s=AC.createBufferSource(),bp=AC.createBiquadFilter(),cg=AC.createGain();s.buffer=pinkBuf;bp.type='bandpass';bp.frequency.value=2200;bp.Q.value=.8;env(cg,t,.002,v*.45,.04);s.connect(bp);bp.connect(cg);cg.connect(master);s.start(t,Math.random()*2);s.stop(t+.05);}
+ for(const [d,m,k,r] of [[0,1,1,1.5],[.085,1.22,.3,1.4]]){const t1=t+d,ff=f*m;
+  for(const [h,hk] of [[1,1],[2,.2]]){const o=AC.createOscillator(),g=AC.createGain();o.type='sine';o.frequency.setValueAtTime(ff*h,t1);o.frequency.linearRampToValueAtTime(ff*h*r,t1+.075);
+   g.gain.setValueAtTime(0,t1);g.gain.linearRampToValueAtTime(v*k*hk,t1+.003);g.gain.setTargetAtTime(0,t1+.003,.032);o.connect(g);g.connect(master);g.connect(revS);o.start(t1);o.stop(t1+.3);}}
+ const s=AC.createBufferSource(),bp=AC.createBiquadFilter(),cg=AC.createGain();s.buffer=pinkBuf;bp.type='bandpass';bp.frequency.value=3000;bp.Q.value=1.2;env(cg,t,.001,v*.3,.012);s.connect(bp);bp.connect(cg);cg.connect(master);s.start(t,Math.random()*2);s.stop(t+.02);}
 function wave(dur,peak,f1,delay){if(!AC||MUTE)return;const t=AC.currentTime+(delay||0),s=AC.createBufferSource(),f=AC.createBiquadFilter(),g=AC.createGain();s.buffer=pinkBuf;s.loop=true;f.type='lowpass';f.Q.value=.4;
  f.frequency.setValueAtTime(220,t);f.frequency.exponentialRampToValueAtTime(f1,t+dur*.4);f.frequency.exponentialRampToValueAtTime(200,t+dur);
  g.gain.setValueAtTime(.0008,t);g.gain.exponentialRampToValueAtTime(peak,t+dur*.4);g.gain.exponentialRampToValueAtTime(.0008,t+dur);s.connect(f);f.connect(g);g.connect(master);s.start(t,Math.random()*2);s.stop(t+dur+.1);}
@@ -59,7 +61,7 @@ function sweep(dur){if(!AC||MUTE)return;const t=AC.currentTime,o=AC.createOscill
  g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.045,t+.5);g.gain.setValueAtTime(.045,t+dur-.3);g.gain.linearRampToValueAtTime(0,t+dur+.1);o.connect(g);g.connect(master);o.start(t);o.stop(t+dur+.15);
  for(const [f,d] of [[523,0],[659,.2],[784,.4]]){const c=AC.createOscillator(),cg=AC.createGain();c.frequency.value=f;env(cg,t+dur+d,.06,.06,1.4);c.connect(cg);cg.connect(master);c.start(t+dur+d);c.stop(t+dur+d+1.5);}}
 function tick(){if(!AC||MUTE)return;const t=AC.currentTime,o=AC.createOscillator(),g=AC.createGain();o.type='sine';o.frequency.value=620;env(g,t,.01,.05,.12);o.connect(g);g.connect(master);o.start(t);o.stop(t+.15);}
-function touchSfx(a,start){if(!AC||mode==='build')return;if(mode==='fluid'){wave(.9,.1*a,750);vib(start?14:5);}else{bloop(.3*a,start?480+Math.random()*140:620+Math.random()*320);vib(start?14:5);}}
+function touchSfx(a,start){if(!AC||mode==='build')return;if(mode==='fluid'){wave(.9,.1*a,750);vib(start?14:5);}else{if(start||performance.now()-lastDrop>120){lastDrop=performance.now();bloop(.34*a,start?820+Math.random()*260:1050+Math.random()*600);}vib(start?14:5);}}
 function flowSfx(sp,now){if(!AC)return;const on=!MUTE&&mode==='fluid';const v=on?Math.min(.2,sp*.06):0;flowG.gain.setTargetAtTime(v,AC.currentTime,.08);if(on)flowF.frequency.setTargetAtTime(420+Math.min(sp,4)*90,AC.currentTime,.3);
  if(on&&sp>1.2&&now-lastVib>150){lastVib=now;vib(Math.min(14,3+sp*2));}}
 /* touch */
@@ -100,9 +102,10 @@ function fluid(){const r=cw*.5*FS,m=2*r,m2=m*m,CS=m,gc=Math.ceil(W/CS)+2,gr=Math
 function drawFluid(){x.setTransform(1,0,0,1,0,0);
  for(let i=0;i<N;i++){const a=GL[i].a;x.drawImage(a,Math.round(X[i]*D-a.width/2),Math.round(Y[i]*D-a.height/2));}}
 /* render */
+let tiltNote='',lastMode='';const HINT={wait:()=>'',build:()=>'',home:()=>'TOUCH ANYWHERE ON THE PORTRAIT',fluid:()=>tilt?'TILT YOUR PHONE · TOUCH TO STIR':(tiltNote||'TOUCH TO STIR')};
 let STAT=null,GXa=null,GYa,GIa;
 function mkStatic(){STAT=document.createElement('canvas');STAT.width=cv.width;STAT.height=cv.height;const c=STAT.getContext('2d');for(const p of P){const a=p.g.a;c.drawImage(a,Math.round(p.hx*D-a.width/2),Math.round(p.hy*D-a.height/2));}}
-function frame(now){x.setTransform(1,0,0,1,0,0);x.clearRect(0,0,cv.width,cv.height);if(mode==='wait'){requestAnimationFrame(frame);return;}const dt=now-(frame.l||now);frame.l=now;
+function frame(now){x.setTransform(1,0,0,1,0,0);x.clearRect(0,0,cv.width,cv.height);if(mode!==lastMode){lastMode=mode;hint.textContent=HINT[mode]();}if(mode==='wait'){requestAnimationFrame(frame);return;}const dt=now-(frame.l||now);frame.l=now;
  if(mode==='fluid'){ema+=(dt-ema)*.1;iters=ema<13?2:1;fluid();drawFluid();let sp=0;for(let i=0;i<N;i+=9)sp+=Math.abs(VX[i])+Math.abs(VY[i]);flowSfx(sp/(N/9),now);}
  else{if(AC)flowSfx(0,now);const el=(now-t0)/1000,building=mode==='build';
   rip=rip.filter(r=>now-r.t<2800);if(rip.length>6)rip=rip.slice(-6);
